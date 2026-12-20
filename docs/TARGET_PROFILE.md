@@ -1,0 +1,61 @@
+# Target profile
+
+States: **seen** = observed on this PC (file contents, or the running game); **read** = taken from the program file, not yet seen at work; **assumed** = a guess or web claim. "Confirmed" is reserved for hooks the game visibly reacted to. There are none yet.
+
+## Game (2026-12-20)
+| Item | Value | State |
+|---|---|---|
+| Release | LEGO The Hobbit, Steam app **285160**, depot 285161, build **475949** | seen (Steam manifest) |
+| Folder | `E:\SteamLibrary\steamapps\common\LEGO - The Hobbit\`, 14 files, 8.9 GB | seen |
+| Program Steam starts | `LEGOHobbit.exe`, 30,191,408 bytes, file version 1.0.0.29933950, built 2014-10-13 | seen running |
+| Its SHA-256 | `072E25E2C0BE8619D92ACD4AE14319164D2EE1CDB1425A295EC2E0F6E2F5C998` | seen |
+| Second program | `LEGOHobbit_DX11.exe`, 38,323,504 bytes, 64-bit, SHA-256 `A7A8956E73007E7F04302EEF63C97BA8ADF832F7E82FF53770C2A4FD4DD084A0` | seen, crashes (below) |
+| Data | `GAME.DAT`, `GAME0`-`GAME3.DAT` (TT Games archives), 4-byte `DLC1`-`DLC4` markers | seen |
+| Other mods | None: no extra DLLs or loaders in the folder | seen |
+| Steam updates | `AutoUpdateBehavior` 0 ("always keep updated") | seen, see Q-003 |
+| Online / anti-cheat | None found in imports or files; offline plus local co-op | read / assumed |
+
+## Program
+| Item | Value | State |
+|---|---|---|
+| Bitness | **32-bit** (x86), can use up to 4 GB | seen |
+| Graphics | **Direct3D 9**: imports only `Direct3DCreate9` (not Ex); `d3d9.dll`, `d3dx9_43.dll`, `D3DCOMPILER_43.dll` and NVIDIA's D3D9 driver loaded while running; no D3D11 loaded | seen |
+| Address | Preferred base 0x400000, but **ASLR is on**: the program can load elsewhere. Every address must be stored as an offset from the module base (Harry Potter's was fixed) | read |
+| DRM | No SteamStub wrapper: `.text` is readable (entropy 6.6), no `.bind` section. Steamworks is used (`steam_api.dll`, `SteamAPI_RestartAppIfNecessary`): the game needs Steam and ownership. We leave that alone | read |
+| Type names | ~6,770 C++ class names are in the file (`CameraManager`, `LegoCutscenePlayer`, `LegoSplitScreen`, ...), which Harry Potter did not give us | read |
+| Input | `XINPUT1_3.dll` (functions 2, 3, 4: get state, set state/rumble, capabilities) and `DINPUT8.dll`. `xinput1_4.dll` also loads (by Steam's overlay, presumably) | seen loaded; use is read |
+| Sound | XAudio2 | seen loaded |
+| Shaders | Same names as Harry Potter: `vs_view`, `vs_viewProj`, `vs_prevView`, `vs_prevViewProj`; compiled at run time into `CachedShaders\` | read |
+| Render thread | `AllowRenderThread 1`: drawing may run on a separate thread from game logic | seen in settings; effect assumed |
+| Start options | `-Windowed` gives a window | seen (title bar window found) |
+| Other options | `-WindowPos` | read |
+
+## Settings and saves
+| Item | Value | State |
+|---|---|---|
+| Folder | `%APPDATA%\Warner Bros. Interactive Entertainment\LEGO The Hobbit\` | seen |
+| Settings | `pcconfig.txt` (created at first start). Same style as Harry Potter: `ScreenWidth/Height`, `VerticalSync`, `DoFEnabled`, `MotionBlurEnabled`, `SpeedBlurEnabled`, `LensFilterEnabled`, `RingEffectEnabled`, `SSAOEnabled`, `EdgeAAEnabled`, `VibrationP1/P2` (on), `AllowNVIDIAStereo`, `AllowRenderThread` | seen |
+| Defaults | 1024x768, 60 Hz, vsync on, all blur effects on | seen |
+| Saves | `SavedGames\` inside the same folder | read; no save exists yet |
+| Cloud | Steam's `SteamRemoteStorage` is imported, so cloud saves may be used | read |
+| Risk | One Steam user reports saves become unreadable when switching DirectX versions ([thread](https://steamcommunity.com/app/285160/discussions/0/1779388024823749832)). We never switch | assumed |
+
+## The DX11 program: tested and ruled out
+- It is 64-bit and loads `d3d11.dll`, `dxgi.dll` and NVIDIA's D3D11 driver (seen).
+- Started on its own, it hands over to Steam, which starts the D3D9 program instead. For this test only, Steam's developer variable `SteamAppId=285160` was set for the one process. Steam was running and its ownership check stayed in place.
+- It then crashed about 8 seconds in on every logged run: access violation at offset 0x286AE0, three times, twice with `-Windowed` and once without. An earlier run was also gone before it could be inspected. The D3D9 program ran both times it was started.
+- File lists of all five archives: 11 names contain `dx11` (character icon sheets). No level, model or shader data does; those are all `_nxg` + `.pc_shaders`. Missing data is the likely cause of the crash, not proven.
+
+## PC and headset
+Windows 11; RTX 4090; 32 GB RAM; Steam Frame with its controllers over the wireless adapter, SteamVR, 72 Hz; also a Pimax Dream Air SLAM. Active OpenXR runtime (the VR software apps talk to): SteamVR for 64-bit and 32-bit (seen in the registry 2026-12-20). Seated, left-handed default.
+
+## Places the camera may be taken over
+From class names in the program (read) and general knowledge of the game (assumed):
+- Cutscenes, including two-camera cutscenes and video ones (`LegoCutscenePlayer`, `CutsceneDualCameraManager`, `LegoCutsceneFmvAudioCallbacks`).
+- Split screen for two players, dynamic or fixed (`SplitScreenDynamicCoopState`, ...). Two game cameras at once is new work compared with Harry Potter.
+- Camera rails and zones (`CameraRailSpline`, `CameraZoneSystem`); LEGO instruction building (`InstructionBuildCameraSpline`); giant characters (`GiantCameraAbility`).
+- The One Ring's screen effect (`RingEffectEnabled`), camera shake (`LegoAnimTriggerCameraShake`).
+- Open-world Middle-earth hub, mounts, barrel ride, smithing (assumed).
+
+## Hook points
+None yet. Each is added with how it was found, and marked confirmed only once the game visibly reacts.

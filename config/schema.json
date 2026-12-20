@@ -1,0 +1,303 @@
+{
+  "$comment": "Every tunable and feature flag. All entries are PLANNED: no code reads them yet. 'stage' is the stage that builds it. Never add a setting in code without adding it here.",
+  "settings": {
+    "features.vr_enabled": {
+      "type": "bool",
+      "default": true,
+      "section": "Features",
+      "label": "VR on (off = play flat, mod steps aside)",
+      "stage": 0
+    },
+    "features.stage0_marker": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "Show 'mod loaded' marker square (top-left)",
+      "stage": 0
+    },
+    "core.allow_unknown_exe": {
+      "type": "bool",
+      "default": false,
+      "section": "Diagnostics",
+      "label": "Run on a game version the mod does not know",
+      "stage": 0
+    },
+    "render.force_windowed": {
+      "type": "bool",
+      "default": false,
+      "section": "Rendering",
+      "label": "Run the game in a window (needs game restart)",
+      "stage": 0
+    },
+    "render.no_vsync": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Game's own vertical sync off in VR; your setting is put back when off",
+      "stage": 0
+    },
+    "render.render_thread": {
+      "type": "enum",
+      "default": "game",
+      "values": [
+        "game",
+        "off"
+      ],
+      "section": "Rendering",
+      "label": "Game's separate drawing thread: leave as the game sets it, or off",
+      "stage": 0
+    },
+    "diagnostics.crash_log": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "Write a crash report when the game crashes",
+      "stage": 0
+    },
+    "diagnostics.hitch_probe": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "Log stutters",
+      "stage": 0
+    },
+    "diagnostics.log_level": {
+      "type": "enum",
+      "default": "info",
+      "values": [
+        "error",
+        "warn",
+        "info",
+        "debug"
+      ],
+      "section": "Diagnostics",
+      "label": "How much the log says",
+      "stage": 0
+    },
+    "features.camera_hook": {
+      "type": "bool",
+      "default": true,
+      "section": "Features",
+      "label": "Camera hook (needs game restart)",
+      "stage": 1
+    },
+    "camera.debug_raise": {
+      "type": "float",
+      "default": 0.0,
+      "min": -50.0,
+      "max": 50.0,
+      "section": "Diagnostics",
+      "label": "Test: lift the game camera by N units (0 = off)",
+      "stage": 1
+    },
+    "diagnostics.recon": {
+      "type": "bool",
+      "default": false,
+      "section": "Diagnostics",
+      "label": "Record camera and shader details for finding hook points",
+      "stage": 1
+    },
+    "dev.input_inject": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Button scripts for tests without a controller",
+      "stage": 1
+    },
+    "dev.fake_headset": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Pretend a headset is connected (tests without one)",
+      "stage": 2
+    },
+    "vr.d3d9ex": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Share eye pictures on the graphics card (needs game restart)",
+      "stage": 2
+    },
+    "vr.even_frame_clock": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Even game clock while the headset sets the pace",
+      "stage": 2
+    },
+    "vr.supersampling": {
+      "type": "float",
+      "default": 1.0,
+      "min": 0.5,
+      "max": 2.5,
+      "section": "VR",
+      "label": "Supersampling: x SteamVR's recommended size",
+      "stage": 2
+    },
+    "render.no_motion_blur": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Motion blur off in VR",
+      "stage": 2
+    },
+    "render.no_depth_of_field": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Depth of field off in VR",
+      "stage": 2
+    },
+    "input.vr_controllers": {
+      "type": "bool",
+      "default": true,
+      "section": "Input",
+      "label": "Play with the VR controllers (they act as a gamepad)",
+      "stage": 3
+    },
+    "input.dominant_hand": {
+      "type": "enum",
+      "default": "left",
+      "values": [
+        "left",
+        "right"
+      ],
+      "section": "Input",
+      "label": "Main hand",
+      "stage": 3
+    },
+    "input.left_stick_walks": {
+      "type": "bool",
+      "default": true,
+      "section": "Input",
+      "label": "The left stick always walks, whichever hand is the main one",
+      "stage": 3
+    },
+    "input.swap_hands_combo": {
+      "type": "bool",
+      "default": true,
+      "section": "Input",
+      "label": "Hold both grips + both triggers for 2 s to swap hands",
+      "stage": 3
+    },
+    "input.vr_rumble": {
+      "type": "bool",
+      "default": true,
+      "section": "Input",
+      "label": "Controller rumble when the game rumbles",
+      "stage": 3
+    },
+    "input.menu_either_hand": {
+      "type": "bool",
+      "default": true,
+      "section": "Input",
+      "label": "Either hand works in menus",
+      "stage": 3
+    },
+    "play.view": {
+      "type": "enum",
+      "default": "game_camera",
+      "values": [
+        "game_camera",
+        "table"
+      ],
+      "section": "View",
+      "label": "Sit where the game's camera is, or see the world as a model on a table",
+      "stage": 4
+    },
+    "play.outside_view_fade": {
+      "type": "bool",
+      "default": true,
+      "section": "View",
+      "label": "Fade to black outside the game camera's own view",
+      "stage": 4
+    },
+    "play.outside_view_window": {
+      "type": "float",
+      "default": 2.5,
+      "min": 1.0,
+      "max": 5.0,
+      "section": "View",
+      "label": "View box: how much you see around the game camera's picture",
+      "stage": 4
+    },
+    "play.return_to_area": {
+      "type": "bool",
+      "default": true,
+      "section": "Comfort",
+      "label": "Fade and 'Return To Play Area' when you lean too far",
+      "stage": 4
+    },
+    "table.world_scale": {
+      "type": "float",
+      "default": 0.1,
+      "min": 0.02,
+      "max": 1.0,
+      "section": "Table",
+      "label": "Size of the world on the table (starting value from Harry Potter)",
+      "stage": 5
+    },
+    "hud.panel": {
+      "type": "bool",
+      "default": true,
+      "section": "HUD",
+      "label": "On-screen info on a floating panel that follows your gaze",
+      "stage": 8
+    },
+    "hud.panel_distance": {
+      "type": "float",
+      "default": 1.4,
+      "min": 0.6,
+      "max": 4.0,
+      "section": "HUD",
+      "label": "HUD panel distance (metres)",
+      "stage": 8
+    },
+    "hud.panel_width": {
+      "type": "float",
+      "default": 1.3,
+      "min": 0.4,
+      "max": 4.0,
+      "section": "HUD",
+      "label": "HUD panel width (metres)",
+      "stage": 8
+    },
+    "cutscene.screen": {
+      "type": "bool",
+      "default": true,
+      "section": "Cutscenes",
+      "label": "Cutscenes on a screen in front of you",
+      "stage": 8
+    },
+    "cutscene.screen_3d": {
+      "type": "bool",
+      "default": false,
+      "section": "Cutscenes",
+      "label": "Cutscenes as a 3D movie on that screen",
+      "stage": 8
+    },
+    "cutscene.screen_3d_strength": {
+      "type": "float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 1.5,
+      "section": "Cutscenes",
+      "label": "3D movie strength",
+      "stage": 8
+    },
+    "cutscene.fast_forward_hold": {
+      "type": "bool",
+      "default": true,
+      "section": "Cutscenes",
+      "label": "Hold A to fast-forward cutscenes",
+      "stage": 8
+    },
+    "ui.vr_options": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "VR Options entry in the game's pause menu",
+      "stage": 9
+    }
+  }
+}

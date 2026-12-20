@@ -1,0 +1,25 @@
+# Build output
+build/
+build-host/
+out/
+*.obj
+*.pdb
+*.ilk
+.vs/
+# Logs, dumps, captures
+*.log
+*.dmp
+docs/playtests/reports/
+# Packages
+*.zip
+dist/
+# Fetched again by pinned version, see THIRD_PARTY_NOTICES.md
+third_party/*/
+# Never commit or redistribute game files or saves
+backups/
+SavedGames/
+CachedShaders/
+pcconfig.txt
+LEGOHobbit*.exe
+steam_api*.dll
+*.DAT
