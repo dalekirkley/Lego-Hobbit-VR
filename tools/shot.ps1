@@ -10,6 +10,7 @@ while (@(Select-String $log -Pattern 'frame_grab:').Count -le $before) {
     Start-Sleep -Milliseconds 100
 }
 Add-Type -AssemblyName System.Drawing
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)  # .NET needs a full path
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
 $i = [Drawing.Image]::FromFile($bmp); $s = New-Object Drawing.Bitmap $i, $Width, ([int]($Width * $i.Height / $i.Width))
 $s.Save($Out); $i.Dispose(); $s.Dispose(); Remove-Item $bmp

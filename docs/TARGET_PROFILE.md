@@ -26,7 +26,7 @@ States: **seen** = observed on this PC (file contents, or the running game); **r
 | Input | `XINPUT1_3.dll` (functions 2, 3, 4: get state, set state/rumble, capabilities) and `DINPUT8.dll`. `xinput1_4.dll` also loads (by Steam's overlay, presumably) | seen loaded; use is read |
 | Sound | XAudio2 | seen loaded |
 | Shaders | Same names as Harry Potter: `vs_view`, `vs_viewProj`, `vs_prevView`, `vs_prevViewProj`; compiled at run time into `CachedShaders\` | read |
-| Render thread | `AllowRenderThread 1`: drawing may run on a separate thread from game logic | seen in settings; effect assumed |
+| Render thread | `AllowRenderThread` 1 or 0: the game runs either way at about the same speed | seen |
 | Start options | `-Windowed` gives a window | seen (title bar window found) |
 | Other options | `-WindowPos` | read |
 
@@ -36,8 +36,8 @@ States: **seen** = observed on this PC (file contents, or the running game); **r
 | Folder | `%APPDATA%\Warner Bros. Interactive Entertainment\LEGO The Hobbit\` | seen |
 | Settings | `pcconfig.txt` (created at first start). Same style as Harry Potter: `ScreenWidth/Height`, `VerticalSync`, `DoFEnabled`, `MotionBlurEnabled`, `SpeedBlurEnabled`, `LensFilterEnabled`, `RingEffectEnabled`, `SSAOEnabled`, `EdgeAAEnabled`, `VibrationP1/P2` (on), `AllowNVIDIAStereo`, `AllowRenderThread` | seen |
 | Defaults | 1024x768, 60 Hz, vsync on, all blur effects on | seen |
-| Saves | `SavedGames\` inside the same folder | read; no save exists yet |
-| Cloud | Steam's `SteamRemoteStorage` is imported, so cloud saves may be used | read |
+| Saves | Steam cloud storage: `userdata\<account>\285160\remote\savedgames\slotN\game1.savegamedata`, 262,164 bytes each. Slots 1 and 2 are in use, both 100%; 3 and 4 are empty | seen |
+| Cloud | The game reads and writes saves through `SteamRemoteStorage` (interface version 006). Loading a slot makes it the autosave slot; New Game offers the first empty one | seen |
 | Risk | One Steam user reports saves become unreadable when switching DirectX versions ([thread](https://steamcommunity.com/app/285160/discussions/0/1779388024823749832)). We never switch | assumed |
 
 ## The DX11 program: tested and ruled out
@@ -48,6 +48,20 @@ States: **seen** = observed on this PC (file contents, or the running game); **r
 
 ## PC and headset
 Windows 11; RTX 4090; 32 GB RAM; Steam Frame with its controllers over the wireless adapter, SteamVR, 72 Hz; also a Pimax Dream Air SLAM. Active OpenXR runtime (the VR software apps talk to): SteamVR for 64-bit and 32-bit (seen in the registry 2026-12-20). Seated, left-handed default.
+
+## Speed and behaviour with the mod loaded (Stage 0, 2026-12-20)
+Same 45-second walk in Dale from the copy of slot 1, 3840x2160 window, vsync off, one run each. Figures are the 5-second averages.
+| Render thread | Standing | Walking | Slowest 1% of pictures, worst 5 s | Graphics card time |
+|---|---|---|---|---|
+| on | 420-428 a second | 215-321 a second | 8.0 ms | 0.8-2.3 ms |
+| off | 416-421 a second | 229-331 a second | 7.1 ms | 0.9-2.0 ms |
+
+- Target: 144 a second, or 6.9 ms each. The averages clear it; the slowest 1% just miss it in the busiest spots.
+- The processor is the limit, not the graphics card, so a smaller picture would help little.
+- Limits: one outdoor place, no big fight, and none of the cost of sending pictures to the headset. Measure again in Stage 2.
+- Free address space in the world: about 2,700 MB (32-bit program).
+- On a 16:9 screen the game draws a wide picture with black bars (1280x540 of 1280x720), in gameplay too. Stage 2 needs the full height.
+- **The game stops drawing when another window is in front.**
 
 ## Places the camera may be taken over
 From class names in the program (read) and general knowledge of the game (assumed):

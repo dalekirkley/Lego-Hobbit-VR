@@ -1,16 +1,16 @@
 # Phase plan
 
 ## Status: LEGO The Hobbit VR, 2026-12-20
-Mode: agentic | Gate: hard | Setup finished, Stage 0 of 10 not started
+Mode: agentic | Gate: hard | Stage 0 of 10 built, waiting for PLAYTEST-0
 
-✅ Done   Game checked on this PC · search for existing mods · reuse map · project folder
-🔧 Built, not yet tested   Nothing: no mod code exists yet
-🚧 In progress   Nothing: waiting for your agreement
-⬜ Not started   Mod loading in the game · camera · 3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
+✅ Done   Game checked · reuse map · backups of game files, settings and your two finished saves
+🔧 Built, not yet tested by you   Mod loads in the game, marker, safe mode, uninstall → PLAYTEST-0
+🚧 In progress   Nothing: waiting for your test
+⬜ Not started   Camera · 3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
 ❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
-❓ Need from you   Q-001 agree the approach · Q-002 GitHub repo link (needed only for uploading)
+❓ Need from you   Q-002 GitHub repo link (needed only for uploading) · Q-003 Steam update setting
 🐞 Open bugs   None
-▶ Next   You: agree the approach. Me: Stage 0.
+▶ Next   You: PLAYTEST-0 (about 10 minutes, no headset). Me: wait for the result.
 
 ---
 
@@ -20,15 +20,15 @@ Every stage ends at a hard gate: no-headset checks, then a playtest under 15 ite
 - [x] Build tools from Harry Potter present (Git, CMake, Visual Studio Build Tools)
 - [x] SteamVR is the active OpenXR runtime
 - [x] Game starts flat
-- [ ] Fingerprints of all game files, copy of the exe, backup of settings (and of saves once one exists)
+- [x] Fingerprints of all game files, copy of the exe, backup of settings and of the two Steam cloud saves
 - [ ] Steam update setting (Q-003)
 
 ### Stage 0: get in, stay safe, measure speed
 Goal: our `d3d9.dll` loads, logs, shows a marker, and steps aside on request; and we know whether the game is fast enough.
-Unknowns: does anything rely on the render thread? Is there a hidden frame cap?
-- [ ] Proxy loads; marker visible; the game plays the same flat
-- [ ] Safe mode, config checks, refusal of unknown game versions, uninstall back to stock
-- [ ] **Speed check:** vsync off, headset-size picture, render thread on and off. Target 144 pictures a second (two eyes at 72 Hz). If it falls short: lower picture size, then cheaper effects, then a decision with the user
+Answers: the game runs with the render thread off, at about the same speed. No hidden frame cap was met (up to 1,300 pictures a second on the logos).
+- [ ] Proxy loads; marker visible; the game plays the same flat (loads and draws: seen in the log; the marker and normal play need the user's eyes)
+- [x] Safe mode in the real game, config checks, refusal of unknown game versions (stand-in game), uninstall back to stock
+- [x] **Speed check** at 3840x2160, vsync off. Target 144 pictures a second (two eyes at 72 Hz). Walking around Dale: 215-321 with the render thread on, 229-331 with it off. See TARGET_PROFILE for limits of this test
 Gate: PLAYTEST-0, flat, no headset.
 
 ### Stage 1: own the camera
@@ -39,6 +39,7 @@ Gate: PLAYTEST-0, flat, no headset.
 Gate: PLAYTEST-1, flat.
 
 ### Stage 2: 3D picture in the headset
+- [ ] Keep the game drawing when its window is not in front (it stops, seen in Stage 0)
 - [ ] Bridge, host, left and right eye pairs, headset lens, GPU-only sharing, even game clock
 - [ ] Blur, depth of field and lens effects checked in both eyes
 - [ ] World size believable; memory stays safely under the 32-bit limit

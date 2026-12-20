@@ -1,8 +1,8 @@
 # Third-party notices
 
-No third-party code is in this repository yet. This file lists what the plan will use (D-002), so the credit is in place before the code is. No game files are included or redistributed.
+Since Stage 0 this repository contains code from the Harry Potter mod, two parts of it adapted from F.E.A.R. VR (`src/core/exports.cpp`, `src/core/system_d3d9.cpp`). MinHook is built into the DLL; its source is not stored here. The OpenXR SDK is planned, not used yet. No game files are included or redistributed.
 
-| Project | Licence | Planned use | Pinned version |
+| Project | Licence | Use | Pinned version |
 |---|---|---|---|
 | F.E.A.R. VR (DR-89/fear-vr), Copyright (c) 2026 F.E.A.R. VR contributors | MIT | 64-bit OpenXR host and shared-memory protocol, with patches | commit `85b3af16` |
 | LEGO Harry Potter: Years 1-4 VR (same author as this mod) | MIT | Graphics proxy, bridge, host patches, menus, tools, installer | 0.9.0 |

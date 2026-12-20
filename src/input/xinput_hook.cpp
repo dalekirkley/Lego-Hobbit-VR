@@ -43,6 +43,7 @@ uint32_t InjectedNow() {
     const ULONGLONG elapsed = GetTickCount64() - g_scriptStart;
     if (elapsed >= g_scriptTotal) {
         g_script.clear();
+        LOG_I("xinput_hook: script done");
         return 0;
     }
     return press::ButtonsAt(g_script, static_cast<uint32_t>(elapsed));

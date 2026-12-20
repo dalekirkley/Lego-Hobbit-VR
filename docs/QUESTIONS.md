@@ -2,14 +2,14 @@
 
 Each has a default used if unanswered, except where it says it must be answered.
 
-### Q-001: Agree the approach? (must be answered before Stage 0)
+### Q-001: Agree the approach? ANSWERED 2026-12-20: yes ("Start Stage 0")
 Mod the normal version of the game and reuse the Harry Potter mod's parts (D-001, D-002). Recommended: yes.
 
 ### Q-002: What is the GitHub repo link? (must be answered before the first push)
 This folder had no link to a GitHub repo. Work continues locally without it.
 
 ### Q-003: Set Steam to update The Hobbit only when you launch it?
-Why: a surprise update could break the mod. Steam > LEGO The Hobbit > Properties > Updates. Recommended: yes, before Stage 0's playtest.
+Why: a surprise update could break the mod. Steam > LEGO The Hobbit > Properties > Updates. Recommended: yes, before Stage 1.
 
 ### Q-004: Are first-person, physics hands and body tracking out for this game too?
 Default: yes, as in Harry Potter (D-003).
