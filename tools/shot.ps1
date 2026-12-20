@@ -1,7 +1,7 @@
 # Ask the running game for a picture of what it draws; saves a small PNG.
-param([string]$Out = "$PSScriptRoot\..\build\runs\shot.png", [int]$Width = 960)
+param([string]$Out = "$PSScriptRoot\..\build\runs\shot.png", [int]$Width = 960, [switch]$Marked)
 . "$PSScriptRoot\common.ps1"
-$bmp = Join-Path $GameDir 'lhobvr_shot.bmp'; $trigger = Join-Path $GameDir 'lhobvr_shot'; $log = Join-Path $GameDir 'lhobvr.log'
+$bmp = Join-Path $GameDir 'lhobvr_shot.bmp'; $trigger = Join-Path $GameDir $(if ($Marked) { 'lhobvr_shot_marked' } else { 'lhobvr_shot' }); $log = Join-Path $GameDir 'lhobvr.log'
 $before = @(Select-String $log -Pattern 'frame_grab:').Count
 Set-Content $trigger 'x'
 $t = Get-Date

@@ -69,11 +69,24 @@ int wmain(int argc, wchar_t** argv) {
     // A forwarded export the game's d3dx9 also uses: must not crash.
     const int perf = D3DPERF_GetStatus();
 
+    // Like the game: draw inside a letterbox, so the top-left corner is outside
+    // the drawing area when the frame is presented.
+    const D3DVIEWPORT9 full{0, 0, 320, 240, 0.0f, 1.0f}, letterbox{0, 40, 320, 160, 0.0f, 1.0f};
+    bool viewportKept = true;
     auto frame = [&] {
+        dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+        dev->SetViewport(&full);
         dev->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_XRGB(20, 40, 200), 1.0f, 0);
         dev->BeginScene();
+        dev->SetViewport(&letterbox);
+        const RECT scissor{0, 40, 320, 200};
+        dev->SetScissorRect(&scissor);
+        dev->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
         dev->EndScene();
         dev->Present(nullptr, nullptr, nullptr, nullptr);
+        D3DVIEWPORT9 now{};
+        dev->GetViewport(&now);
+        if (memcmp(&now, &letterbox, sizeof now) != 0) viewportKept = false;
         MSG m;
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
     };
@@ -104,6 +117,7 @@ int wmain(int argc, wchar_t** argv) {
     std::printf("RESULT proxy_loaded=%d active=%u hooked=%u frames=%u markers=%u marker_pixel=%d marker_raw=%06lX outside_pixel=%06lX perf=%d",
                 getStatus ? 1 : 0, st.active, st.deviceHooked, st.framesPresented, st.markersDrawn,
                 IsMarkerColor(markerPixel) ? 1 : 0, markerPixel, outsidePixel, perf);
+    std::printf(" viewport_kept=%d", viewportKept ? 1 : 0);
     std::printf(" test_profile=%d", strstr(profile, "lhobvr-test-profile") ? 1 : 0);
     if (hotReload) std::printf(" hot_off_pixel=%d", IsMarkerColor(hotOffPixel) ? 1 : 0);
     std::printf("\n");

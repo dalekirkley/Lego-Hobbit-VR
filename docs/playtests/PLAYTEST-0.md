@@ -10,7 +10,7 @@ The mod is already installed.
 | # | Do this | You should see | Result |
 |---|---|---|---|
 | 1 | Open Steam and start **LEGO The Hobbit** as normal. | Logos, then the title screen. No error boxes. | |
-| 2 | Look at the **top-left corner**. | A small **green square, blinking**. That is the mod saying "I'm in". | |
+| 2 | Look at the **top-left corner** of the screen, in the black bar above the picture. | A small **green square, blinking** between bright and dark green. That is the mod saying "I'm in". | |
 | 3 | Watch the title and menu for 30 seconds. | Everything else looks normal: no flicker, no black screen, no odd colours. | |
 | 4 | Choose **New Game**, then **Slot 3** (it should already be selected), and play for a few minutes. | The game plays normally and the square stays in the corner. | |
 | 5 | Pause the game. | The pause menu looks normal. | |
@@ -22,4 +22,5 @@ When you're done, say "PLAYTEST-0 done" plus anything that looked wrong.
 **If the game won't start:** tell me, and I'll remove the mod. To switch it off yourself, put an empty text file named `lhobvr_safe_mode.txt` in the game folder.
 
 ## Results
-Waiting for the user.
+**First try, 2026-12-20:** the user saw no square. BUG-001, fixed. The log shows a run of about 95 seconds with no errors. Slot 1 was saved during it; a copy from just before is in `backups/saves/2026-12-20_112540_before-playtest-0`.
+**Second try:** waiting for the user.

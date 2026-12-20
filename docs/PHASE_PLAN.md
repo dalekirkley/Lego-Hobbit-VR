@@ -1,7 +1,7 @@
 # Phase plan
 
 ## Status: LEGO The Hobbit VR, 2026-12-20
-Mode: agentic | Gate: hard | Stage 0 of 10 built, waiting for PLAYTEST-0
+Mode: agentic | Gate: hard | Stage 0 of 10, square fixed, waiting for PLAYTEST-0 again
 
 ✅ Done   Game checked · reuse map · backups of game files, settings and your two finished saves
 🔧 Built, not yet tested by you   Mod loads in the game, marker, safe mode, uninstall → PLAYTEST-0
@@ -9,7 +9,7 @@ Mode: agentic | Gate: hard | Stage 0 of 10 built, waiting for PLAYTEST-0
 ⬜ Not started   Camera · 3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
 ❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
 ❓ Need from you   Q-002 GitHub repo link (needed only for uploading) · Q-003 Steam update setting
-🐞 Open bugs   None
+🐞 Open bugs   BUG-001 (square not visible): fixed, needs your eyes
 ▶ Next   You: PLAYTEST-0 (about 10 minutes, no headset). Me: wait for the result.
 
 ---

@@ -7,7 +7,9 @@ struct IDirect3DDevice9;
 
 namespace lhobvr::frame_grab {
 
-void OnPresent(IDirect3DDevice9* device);  // call before the real Present
+// Call before the real Present, once before the mod draws its marker and once
+// after (trigger file `lhobvr_shot_marked`: the picture as the player sees it).
+void OnPresent(IDirect3DDevice9* device, bool marked = false);
 
 // Writes a BGRA/BGRX surface (rows `pitch` bytes apart) as a top-down BMP.
 bool WriteBmp(const wchar_t* path, const void* pixels, int width, int height, int pitch);

@@ -45,7 +45,7 @@ Invoke-Scenario 'unknown exe -> mod steps aside (default settings)' -IniText $nu
     -LogMust @('UNKNOWN BUILD', 'PASSTHROUGH', 'lhobvr.ini not found - writing defaults')
 
 Invoke-Scenario 'override on -> hooks, marker visible, smoke line' -IniText $allow -Seconds 11 `
-    -Expect @{ active = 1; hooked = 1; frames = '>100'; markers = '>100'; marker_pixel = 1; test_profile = 0; outside_pixel = '1428C8' } `
+    -Expect @{ active = 1; hooked = 1; frames = '>100'; markers = '>100'; marker_pixel = 1; viewport_kept = 1; test_profile = 0; outside_pixel = '1428C8' } `
     -LogMust @('mode: ACTIVE', 'hook IDirect3DDevice9::Present installed', 'first frame presented', 'SMOKE: proxy=ok', 'speed: .* fps .* gpu off .* free address space') `
     -LogMustNot @('\[ERROR\]', '\[WARN \]', 'test_profile:', 'render.no_vsync: interval')
 

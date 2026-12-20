@@ -11,6 +11,7 @@
 
 #include <MinHook.h>
 
+#include <algorithm>
 #include <atomic>
 
 #include "core/config.h"
@@ -78,49 +79,27 @@ void ApplyOverrides(D3DPRESENT_PARAMETERS* pp) {
 }
 
 // Draw a 24x24 square at (8,8) on the back buffer, blinking green twice a second.
+// ColorFill writes straight to the finished picture. Clear does not: it is cut
+// off by the game's viewport and scissor, which hid the square (BUG-001), and on
+// this game's PURE device those states cannot be read back reliably to restore.
 void DrawMarker(IDirect3DDevice9* dev) {
     IDirect3DSurface9* backBuffer = nullptr;
-    IDirect3DSurface9* oldTarget = nullptr;
-    if (FAILED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)) ||
-        FAILED(dev->GetRenderTarget(0, &oldTarget))) {
-        if (!g_markerFailLogged) LOG_W("marker: could not get back buffer/render target - marker skipped");
-        g_markerFailLogged = true;
-        if (backBuffer) backBuffer->Release();
-        return;
-    }
-    // The game uses a PURE device, where Get* for viewport/render states can
-    // fail - so we can't always restore them. Only touch state when we must:
-    // normally the back buffer is already bound at Present.
-    const bool swapTarget = oldTarget != backBuffer;
-    D3DVIEWPORT9 vp{};
-    const bool haveVp = SUCCEEDED(dev->GetViewport(&vp));
-    static bool s_infoLogged = false;
-    if (!s_infoLogged) {
-        s_infoLogged = true;
-        LOG_I("marker: back buffer bound at Present=%d, viewport readable=%d (%lux%lu at %lu,%lu)", !swapTarget,
-              haveVp, vp.Width, vp.Height, vp.X, vp.Y);
-    }
-    if (swapTarget && !haveVp) {
-        if (!g_markerFailLogged) LOG_W("marker: back buffer not bound and viewport unreadable (pure device) - marker skipped");
-        g_markerFailLogged = true;
-        oldTarget->Release();
+    HRESULT hr = dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer);
+    if (SUCCEEDED(hr)) {
+        D3DSURFACE_DESC d{};
+        backBuffer->GetDesc(&d);
+        const LONG side = (std::max)(24L, static_cast<LONG>(d.Height / 20));
+        const RECT r{8, 8, 8 + side, 8 + side};
+        const bool on = (GetTickCount() / 500) % 2 == 0;
+        hr = dev->ColorFill(backBuffer, &r, on ? D3DCOLOR_XRGB(0, 230, 60) : D3DCOLOR_XRGB(0, 90, 25));
         backBuffer->Release();
-        return;
     }
-    if (swapTarget) dev->SetRenderTarget(0, backBuffer);  // resets viewport; restored below
-
-    const bool on = (GetTickCount() / 500) % 2 == 0;
-    const D3DRECT r{8, 8, 32, 32};
-    if (SUCCEEDED(dev->Clear(1, &r, D3DCLEAR_TARGET, on ? D3DCOLOR_XRGB(0, 230, 60) : D3DCOLOR_XRGB(0, 90, 25),
-                             1.0f, 0)))
-        ++g_markers;
-
-    if (swapTarget) {
-        dev->SetRenderTarget(0, oldTarget);
-        dev->SetViewport(&vp);
+    if (SUCCEEDED(hr)) {
+        if (++g_markers == 1) LOG_I("marker: first square filled");
+    } else if (!g_markerFailLogged) {
+        g_markerFailLogged = true;
+        LOG_W("marker: fill failed 0x%08lX - no square", hr);
     }
-    oldTarget->Release();
-    backBuffer->Release();
 }
 
 HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd,
@@ -134,6 +113,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     const auto cfg = lhobvr::live_config::Get();
     lhobvr::frame_grab::OnPresent(dev);  // before the marker: a clean picture of the game
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
+    lhobvr::frame_grab::OnPresent(dev, true);
     lhobvr::xinput_hook::OnPresent();
 
     if (!g_smokeLogged && GetTickCount() - g_firstFrameTick > 10000) {

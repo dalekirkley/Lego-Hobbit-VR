@@ -68,12 +68,13 @@ bool Grab(IDirect3DDevice9* device, const std::wstring& out) {
 
 }  // namespace
 
-void OnPresent(IDirect3DDevice9* device) {
-    static DWORD lastPoll = 0;
+void OnPresent(IDirect3DDevice9* device, bool marked) {
+    static DWORD lastPolls[2] = {};
+    DWORD& lastPoll = lastPolls[marked];
     const DWORD now = GetTickCount();
     if (now - lastPoll < 250) return;
     lastPoll = now;
-    const std::wstring trigger = entry::ModDir() + L"\\lhobvr_shot";
+    const std::wstring trigger = entry::ModDir() + (marked ? L"\\lhobvr_shot_marked" : L"\\lhobvr_shot");
     if (GetFileAttributesW(trigger.c_str()) == INVALID_FILE_ATTRIBUTES) return;
     DeleteFileW(trigger.c_str());
     Grab(device, entry::ModDir() + L"\\lhobvr_shot.bmp");

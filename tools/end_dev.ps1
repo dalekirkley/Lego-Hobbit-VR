@@ -11,5 +11,6 @@ Get-Process LEGOHobbit -ErrorAction SilentlyContinue | ForEach-Object {
 Remove-Item (Join-Path $GameDir 'lhobvr_safe_mode.txt') -ErrorAction SilentlyContinue
 Remove-Item $ini; if (Test-Path "$ini.player") { Move-Item "$ini.player" $ini }
 Copy-Item $log "$Repo\build\runs\$Label.log" -Force
-if ((Get-Content "$Repo\build\runs\saves-before.txt" -Raw).Trim() -replace "`r", '' -ne (Get-SaveSums)) { throw "THE PLAYER'S REAL SAVES CHANGED during this run: compare with backups\saves" }
-"real saves unchanged"
+$now = Get-SaveSums
+if (((Get-Content "$Repo\build\runs\saves-before.txt" -Raw).Trim() -replace "`r", '') -ne $now) { throw "THE PLAYER'S REAL SAVES CHANGED during this run: compare with backups\saves" }
+"real saves unchanged ($(@($now -split "`n").Count) files compared)"
