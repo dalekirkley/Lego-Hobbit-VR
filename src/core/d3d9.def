@@ -1,0 +1,29 @@
+; Exports of our d3d9.dll proxy. Mirrors Windows' 32-bit d3d9.dll exactly
+; (ordinals 16-38, read from C:\Windows\SysWOW64\d3d9.dll on 2026-12-08).
+; Every entry except Direct3DCreate9 is a pass-through jump stub (exports.cpp).
+LIBRARY d3d9
+EXPORTS
+    lhob_stub_16 @16 NONAME
+    lhob_stub_17 @17 NONAME
+    lhob_stub_18 @18 NONAME
+    lhob_stub_19 @19 NONAME
+    Direct3DCreate9On12=lhob_stub_20 @20
+    Direct3DCreate9On12Ex=lhob_stub_21 @21
+    lhob_stub_22 @22 NONAME
+    lhob_stub_23 @23 NONAME
+    Direct3DShaderValidatorCreate9=lhob_stub_24 @24
+    PSGPError=lhob_stub_25 @25
+    PSGPSampleTexture=lhob_stub_26 @26
+    D3DPERF_BeginEvent=lhob_stub_27 @27
+    D3DPERF_EndEvent=lhob_stub_28 @28
+    D3DPERF_GetStatus=lhob_stub_29 @29
+    D3DPERF_QueryRepeatFrame=lhob_stub_30 @30
+    D3DPERF_SetMarker=lhob_stub_31 @31
+    D3DPERF_SetOptions=lhob_stub_32 @32
+    D3DPERF_SetRegion=lhob_stub_33 @33
+    DebugSetLevel=lhob_stub_34 @34
+    DebugSetMute=lhob_stub_35 @35
+    Direct3D9EnableMaximizedWindowedModeShim=lhob_stub_36 @36
+    Direct3DCreate9=LhobDirect3DCreate9 @37
+    Direct3DCreate9Ex=lhob_stub_38 @38
+    LhobVr_GetStatus

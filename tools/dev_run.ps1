@@ -1,0 +1,26 @@
+# Developer launch: install the current build and start the game in a window with
+# the test profile (own settings and saves, never the player's). Returns once the
+# game draws its first frame. Finish with tools\end_dev.ps1.
+#   tools\dev_run.ps1 -Width 3840 -Height 2160 -RenderThread 0 -Extra 'diagnostics.gpu_time = true'
+param([int]$Width = 1280, [int]$Height = 720, [int]$RenderThread = 1, [string[]]$Extra = @(), [hashtable]$GameSettings = @{})
+. "$PSScriptRoot\common.ps1"
+Assert-Free
+& "$PSScriptRoot\install.ps1"
+$ini = Join-Path $GameDir 'lhobvr.ini'; $log = Join-Path $GameDir 'lhobvr.log'
+if ((Test-Path $ini) -and -not (Select-String $ini -Pattern '^dev\.test_profile = true' -Quiet)) { Move-Item $ini "$ini.player" -Force }
+Set-Content $ini -Encoding ascii -Value (@('dev.test_profile = true', 'dev.input_inject = true') + $Extra)
+# start from the game's own first-run settings, with the wanted changes
+$want = @{ ScreenWidth = $Width; ScreenHeight = $Height; WindowWidth = $Width; WindowHeight = $Height; AllowRenderThread = $RenderThread } + $GameSettings
+New-Item -ItemType Directory -Force $TestProfile | Out-Null
+$cfg = Get-Content "$Repo\backups\saves\2026-12-20_stock\pcconfig.txt" | ForEach-Object {
+    $k = ($_ -split '\s+')[0]
+    if ($want.ContainsKey($k)) { $k.PadRight(30) + $want[$k] } else { $_ }
+}
+Set-Content (Join-Path $TestProfile 'pcconfig.txt') -Encoding ascii -Value $cfg
+$t = Get-Date
+& 'C:\Program Files (x86)\Steam\steam.exe' -applaunch 285160 -Windowed
+while (-not ((Test-Path $log) -and (Get-Item $log).LastWriteTime -gt $t -and (Select-String $log -Pattern 'first frame presented' -Quiet))) {
+    if (((Get-Date) - $t).TotalSeconds -gt 90) { throw 'No first frame within 90 s (see lhobvr.log)' }
+    Start-Sleep -Milliseconds 250
+}
+"first frame after $([int]((Get-Date) - $t).TotalSeconds) s"

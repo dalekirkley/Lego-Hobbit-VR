@@ -1,5 +1,6 @@
 {
-  "$comment": "Every tunable and feature flag. All entries are PLANNED: no code reads them yet. 'stage' is the stage that builds it. Never add a setting in code without adding it here.",
+  "$comment": "Every tunable and feature flag. 'stage' is the stage that builds it; tools/gen_schema.py only hands the mod settings up to 'built_through_stage', so lhobvr.ini never shows a setting that does nothing. Never add a setting in code without adding it here.",
+  "built_through_stage": 0,
   "settings": {
     "features.vr_enabled": {
       "type": "bool",
@@ -22,29 +23,11 @@
       "label": "Run on a game version the mod does not know",
       "stage": 0
     },
-    "render.force_windowed": {
+    "render.no_vsync": {
       "type": "bool",
       "default": false,
       "section": "Rendering",
-      "label": "Run the game in a window (needs game restart)",
-      "stage": 0
-    },
-    "render.no_vsync": {
-      "type": "bool",
-      "default": true,
-      "section": "Rendering",
-      "label": "Game's own vertical sync off in VR; your setting is put back when off",
-      "stage": 0
-    },
-    "render.render_thread": {
-      "type": "enum",
-      "default": "game",
-      "values": [
-        "game",
-        "off"
-      ],
-      "section": "Rendering",
-      "label": "Game's separate drawing thread: leave as the game sets it, or off",
+      "label": "Game's own vertical sync off, so the headset (or a speed test) sets the pace; needs game restart",
       "stage": 0
     },
     "diagnostics.crash_log": {
@@ -52,13 +35,6 @@
       "default": true,
       "section": "Diagnostics",
       "label": "Write a crash report when the game crashes",
-      "stage": 0
-    },
-    "diagnostics.hitch_probe": {
-      "type": "bool",
-      "default": true,
-      "section": "Diagnostics",
-      "label": "Log stutters",
       "stage": 0
     },
     "diagnostics.log_level": {
@@ -73,6 +49,45 @@
       "section": "Diagnostics",
       "label": "How much the log says",
       "stage": 0
+    },
+    "dev.input_inject": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Button scripts for tests without a controller",
+      "stage": 0
+    },
+    "diagnostics.frame_stats": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "Log the game's speed every few seconds",
+      "stage": 0
+    },
+    "diagnostics.gpu_time": {
+      "type": "bool",
+      "default": false,
+      "section": "Diagnostics",
+      "label": "Also measure how long the graphics card works on each picture",
+      "stage": 0
+    },
+    "dev.test_profile": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Tests: the game keeps its settings and saves in lhobvr-test-profile next to the game, never in the player's own folder (needs game restart)",
+      "stage": 0
+    },
+    "render.render_thread": {
+      "type": "enum",
+      "default": "game",
+      "values": [
+        "game",
+        "off"
+      ],
+      "section": "Rendering",
+      "label": "Game's separate drawing thread: leave as the game sets it, or off",
+      "stage": 1
     },
     "features.camera_hook": {
       "type": "bool",
@@ -97,12 +112,19 @@
       "label": "Record camera and shader details for finding hook points",
       "stage": 1
     },
-    "dev.input_inject": {
+    "render.force_windowed": {
       "type": "bool",
       "default": false,
-      "section": "Developer",
-      "label": "Button scripts for tests without a controller",
-      "stage": 1
+      "section": "Rendering",
+      "label": "Run the game in a window (needs game restart)",
+      "stage": 2
+    },
+    "diagnostics.hitch_probe": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "Log stutters",
+      "stage": 2
     },
     "dev.fake_headset": {
       "type": "bool",
