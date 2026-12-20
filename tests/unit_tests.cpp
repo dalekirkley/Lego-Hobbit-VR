@@ -1,10 +1,13 @@
 // Unit checks for pure logic: config parsing/validation and hashing.
 // Run: build\bin\Release\unit_tests.exe  (exit code 0 = all passed)
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
 #include "core/config.h"
+#include "core/fake_cloud.h"
 #include "core/version_check.h"
 #include "input/press_script.h"
 #include "schema_gen.h"
@@ -75,6 +78,26 @@ int main() {
         Config c = Config::Parse(Config::DefaultIniText(kSchema, N), kSchema, N, w);
         CHECK(w.empty());
         CHECK(c.All() == Config::Defaults(kSchema, N).All());
+    }
+    // Stand-in cloud storage: what is written comes back, nothing leaves its folder
+    {
+        const auto dir = std::filesystem::temp_directory_path() / "lhobvr-unit-cloud";
+        std::filesystem::remove_all(dir);
+        FakeCloud c(dir.string());
+        char buf[8] = {};
+        int32_t size = -1;
+        CHECK(c.GetFileCount() == 0);
+        CHECK(!c.FileExists("SavedGames/Slot1/a.dat"));
+        CHECK(c.FileWrite("SavedGames/Slot1/a.dat", "hello", 5));
+        CHECK(c.FileExists("savedgames\\slot1\\a.dat"));
+        CHECK(c.GetFileSize("SavedGames/Slot1/a.dat") == 5);
+        CHECK(c.FileRead("SavedGames/Slot1/a.dat", buf, 8) == 5 && strcmp(buf, "hello") == 0);
+        CHECK(c.GetFileTimestamp("SavedGames/Slot1/a.dat") > 1700000000);
+        CHECK(strcmp(c.GetFileNameAndSize(0, &size), "savedgames/slot1/a.dat") == 0 && size == 5);
+        CHECK(!c.FileWrite("../escape.dat", "x", 1));
+        CHECK(!c.FileWrite("C:/escape.dat", "x", 1));
+        CHECK(c.FileDelete("SavedGames/Slot1/a.dat") && c.GetFileCount() == 0);
+        std::filesystem::remove_all(dir);
     }
     // Button scripts (developer tests)
     {

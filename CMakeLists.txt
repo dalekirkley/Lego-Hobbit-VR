@@ -42,6 +42,7 @@ target_compile_options(minhook PRIVATE /W0)
 # --- pure logic shared by the mod and the unit tests ---
 add_library(lhobvr_core STATIC
   src/core/config.cpp
+  src/core/fake_cloud.cpp
   src/core/version_check.cpp
   src/input/press_script.cpp)
 add_dependencies(lhobvr_core schema_gen)

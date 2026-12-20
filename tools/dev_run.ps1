@@ -2,7 +2,7 @@
 # the test profile (own settings and saves, never the player's). Returns once the
 # game draws its first frame. Finish with tools\end_dev.ps1.
 #   tools\dev_run.ps1 -Width 3840 -Height 2160 -RenderThread 0 -Extra 'diagnostics.gpu_time = true'
-param([int]$Width = 1280, [int]$Height = 720, [int]$RenderThread = 1, [string[]]$Extra = @(), [hashtable]$GameSettings = @{})
+param([int]$Width = 1280, [int]$Height = 720, [int]$RenderThread = 1, [string[]]$Extra = @(), [hashtable]$GameSettings = @{}, [switch]$SaveCopy)
 . "$PSScriptRoot\common.ps1"
 Assert-Free
 & "$PSScriptRoot\install.ps1"
@@ -17,10 +17,19 @@ $cfg = Get-Content "$Repo\backups\saves\2026-12-20_stock\pcconfig.txt" | ForEach
     if ($want.ContainsKey($k)) { $k.PadRight(30) + $want[$k] } else { $_ }
 }
 Set-Content (Join-Path $TestProfile 'pcconfig.txt') -Encoding ascii -Value $cfg
+$cloud = Join-Path $GameDir 'lhobvr-test-profile\cloud'
+if ($SaveCopy) {  # play from a copy of the backed-up saves
+    Remove-Item $cloud -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $cloud | Out-Null
+    Copy-Item "$Repo\backups\saves\2026-12-20_steam-cloud\remote\*" $cloud -Recurse
+}
+New-Item -ItemType Directory -Force "$Repo\build\runs" | Out-Null
+Set-Content "$Repo\build\runs\saves-before.txt" -Value (Get-SaveSums)
 $t = Get-Date
 & 'C:\Program Files (x86)\Steam\steam.exe' -applaunch 285160 -Windowed
 while (-not ((Test-Path $log) -and (Get-Item $log).LastWriteTime -gt $t -and (Select-String $log -Pattern 'first frame presented' -Quiet))) {
     if (((Get-Date) - $t).TotalSeconds -gt 90) { throw 'No first frame within 90 s (see lhobvr.log)' }
     Start-Sleep -Milliseconds 250
 }
+if (-not (Select-String $log -Pattern 'test_profile: on \(settings folder and Steam cloud' -Quiet)) { throw 'test profile is not on: close the game now' }
 "first frame after $([int]((Get-Date) - $t).TotalSeconds) s"

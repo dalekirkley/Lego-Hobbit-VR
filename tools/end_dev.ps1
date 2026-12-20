@@ -9,5 +9,6 @@ Get-Process LEGOHobbit -ErrorAction SilentlyContinue | ForEach-Object {
     if ($_.WaitForExit(15000)) { 'closed normally' } else { $_.Kill(); [void]$_.WaitForExit(10000); 'did not close by itself, ended' }
 }
 Remove-Item $ini; if (Test-Path "$ini.player") { Move-Item "$ini.player" $ini }
-New-Item -ItemType Directory -Force "$Repo\build\runs" | Out-Null
 Copy-Item $log "$Repo\build\runs\$Label.log" -Force
+if ((Get-Content "$Repo\build\runs\saves-before.txt" -Raw).Trim() -replace "`r", '' -ne (Get-SaveSums)) { throw "THE PLAYER'S REAL SAVES CHANGED during this run: compare with backups\saves" }
+"real saves unchanged"

@@ -10,6 +10,12 @@ function Assert-Free {
     if ($busy) { throw "Not starting: $(($busy.ProcessName | Sort-Object -Unique) -join ', ') is running." }
 }
 
+# Fingerprint of the player's real cloud saves, to prove a test run left them alone.
+function Get-SaveSums {
+    (Get-ChildItem 'C:\Program Files (x86)\Steam\userdata\*\285160\remote' -Recurse -File -ErrorAction SilentlyContinue |
+        Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash) $($_.LastWriteTimeUtc.Ticks)" }) -join "`n"
+}
+
 function Test-OurDll([string]$path) {
     [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path)).Contains('LhobVr_GetStatus')
 }
