@@ -9,8 +9,8 @@ Mode: agentic | Gate: hard | Stage 1 passed; Stage 2 (3D picture in the headset)
 ⬜ Not started   3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
 ❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
-🐞 Open bugs   BUG-003 (uneven motion on the flat screen, sev-3): cause not found yet; Claude measures next
-▶ Next   You: close SteamVR when you are not using it. Me: timing tests on BUG-003, then Stage 2 on your go-ahead.
+🐞 Open bugs   BUG-003 (uneven motion on the flat screen, sev-3): smooth in Claude's runs without SteamVR; needs one look from you with SteamVR closed
+▶ Next   You: play a few minutes with SteamVR closed and say whether motion is smooth. Me: then Stage 2 on your go-ahead.
 
 ---
 

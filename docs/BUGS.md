@@ -37,4 +37,10 @@ Fix: new setting `render.flat_vsync` (default "on") keeps vsync on whenever the 
 Update, 2026-12-20: the user says they switched the game's own vsync option during PLAYTEST-1 (the two Resets in the log), and the unevenness was the same either way. So vsync is not the cause, and `render.flat_vsync` (kept: harmless, gives one picture per refresh) does not fix this.
 Numbers from that run: vsync on, p50 16.67 ms but p99 about 20.5 ms; vsync off, p50 13.9 ms, p99 about 19.5 ms (PLAYTEST-0's 72 fps part: p99 16.1-17.2 ms). SteamVR was running during both playtests.
 Next hypotheses, to test by Claude's own runs: H2 the mod's per-frame work (Stage 1 added a back-buffer query, viewport and camera hooks); H3 SteamVR sharing the graphics card; H4 the game itself. The speed line now also logs the mod's own time per frame and a count of uneven frames (more than 3 ms off the usual).
+Claude's runs, 2026-12-20 18:10-18:40, SteamVR closed, 1920x1080 full screen, 16:9, the same fixed walk in Dale each time:
+- The mod's own work: 0.015 ms a frame on average, 0.5 ms at most. H2 ruled out. Camera hook and marker off: the same pattern (24 against 71 late frames on the walk; noise between runs).
+- No frame ever missed a screen refresh (longest about 22 ms at 60 Hz).
+- New measurement (`motion:` line): the camera moved on every picture while walking, with no stalls and no double steps, with the render thread on and off. The character's own steps showed only a few stalls where it stops and starts.
+- So, without SteamVR, Claude's runs show even motion. H3 is now the lead: in both of the user's playtests SteamVR was running (started 17:36:41, a minute before the game), and the game was held to about 72 pictures a second, the headset's rate. Without SteamVR it runs at 420+ with vsync off. Something tied to SteamVR was setting the pace.
+Next: the user plays once with SteamVR closed. If it is smooth, the cause is SteamVR in the background (outside the mod; Stage 2 replaces flat pacing anyway). If not, Claude needs a short description of what looks uneven (the whole picture, only the character, or only when turning).
 
