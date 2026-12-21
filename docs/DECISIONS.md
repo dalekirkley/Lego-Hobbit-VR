@@ -125,3 +125,11 @@ Not ported:
 - `recon`, `ctab`, `watch`: tools for finding the camera, which is already found (camera_hook). `ex_survey`: sizing for the D3D9Ex switch, which ex_pools already covers.
 - `target_ring`: Harry Potter's spell-target rings. Port it only if The Hobbit shows a floating aiming ring.
 
+
+### D-020: Stall report - judder and depth mismatch (BUG-013, BUG-014)
+Date: 2026-12-21  Stage: 2
+You, after three fixes: "they are not gone".
+Tried: (1) supersampling 1.0 (you rejected: not the GPU); (2) frame-stamp read never waits (no change); (3) buffer memory copies + same-camera pairs.
+What (3) changed (13:53-13:57 run, sharpness 1.5): the game now delivers every pair on time - 0 missed headset frames in every 10 s (before: 4-7), lock waits 4-8 ms per 10 s (before: 150-280). The headset program still re-shows an old picture for 0-6 of 300 headset frames, 11-17 in some stretches, and SteamVR runs at 70.6-72.0 instead of 72. Those come from waits inside the graphics driver and SteamVR (Flush and xrEndFrame block for 8-33 ms), not from the game.
+Unknown: whether what you see is (a) the headset side - visible when only your head moves - or (b) the game's camera moving unevenly as it follows the character (the log shows the game camera's movement step varying up to 60x its average while walking), which only shows when the character moves. The two need different fixes.
+Asked: stand the character still and only move your head.
