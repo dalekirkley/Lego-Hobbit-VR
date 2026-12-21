@@ -156,7 +156,7 @@
       "type": "bool",
       "default": true,
       "section": "Cutscenes",
-      "label": "Smooth cutscenes: the game times cutscenes by how far its sound has played, which moves in 10 ms jumps; the game gets a smooth value instead (BUG-015; needs game restart to turn on)",
+      "label": "Smooth cutscenes: the game times cutscenes by how far its sound has played, which moves in 10 ms jumps; the game gets a smooth value instead (BUG-015; VR Options page 1: Smooth Cutscenes)",
       "stage": 2
     },
     "diagnostics.audio_clock": {
