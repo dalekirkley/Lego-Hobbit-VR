@@ -562,6 +562,15 @@
       "label": "Cutscenes use the default table height, turn and scale; your own view is kept and comes back afterwards",
       "stage": 2
     },
+    "table.cutscene_settle_s": {
+      "type": "float",
+      "default": 0.25,
+      "min": 0.0,
+      "max": 2.0,
+      "section": "Table",
+      "label": "A cutscene only starts or ends after the game has shown it this many seconds; stops split-second flips to the flat screen (0 = off) (BUG-012)",
+      "stage": 2
+    },
     "table.cutscene_screen": {
       "type": "bool",
       "default": true,

@@ -14,6 +14,7 @@
 
 #include "core/config.h"
 #include "core/entry.h"
+#include "core/time_scale.h"
 #include "diagnostics/log.h"
 #include "render/tabletop.h"
 #include "render/viewports.h"
@@ -332,9 +333,31 @@ bool Letterboxed() {
 // alone misses them. Measured: story cutscene = no character camera target and
 // 22 camera records (main menu 27, logos 15, intro 17, pause 19 with a target,
 // play 24-28 with a target). Assumed for later cutscenes: 20-26 records.
-bool InCutscene() {
+bool RawCutscene() {
     const unsigned r = g_stableRecords.load();
     return Letterboxed() || (FrontEnd() && r >= 20 && r <= 26);
+}
+// table.cutscene_settle_s (BUG-012): in play the raw test above flickered for
+// 10-50 ms at a time (480 times in 5 minutes, PLAYTEST-2C), each time putting
+// up the flat screen. The answer only changes once the raw test has held for
+// the settle time; OnPresent updates it once per frame.
+std::atomic<bool> g_cutStable{false};
+bool InCutscene() { return g_cutStable.load(); }
+void UpdateCutscene() {
+    static bool raw = false;
+    static uint32_t since = 0;
+    const bool now = RawCutscene();
+    const uint32_t t = time_scale::RealTicks();
+    if (now != raw) raw = now, since = t;
+    const double settle = live_config::Get()->GetFloat("table.cutscene_settle_s");
+    if (raw != g_cutStable.load() && (settle <= 0.0 || t - since >= static_cast<uint32_t>(settle * 1000.0))) {
+        g_cutStable = raw;
+        unsigned x = 0, y = 0, w = 0, h = 0;
+        viewports::Picture(x, y, w, h);
+        LOG_I("camera_hook: cutscene %s (letterbox %s: picture %ux%u at y=%u; front end %s; %u camera records; held %u ms)",
+              raw ? "starts" : "ends", Letterboxed() ? "yes" : "no", w, h, y, FrontEnd() ? "yes" : "no",
+              g_stableRecords.load(), static_cast<unsigned>(t - since));
+    }
 }
 bool InLevelCutscene() { return false; }  // Harry Potter's in-level events: covered by the letterbox here
 bool InCauldron() { return false; }       // Harry Potter's loading screen only
@@ -499,6 +522,7 @@ void NoteMotion() {
 void OnPresent() {
     if (!g_installed) return;
     ++g_presentNo;
+    UpdateCutscene();
     {  // the game's own lens for its main camera, whenever its shape changes (cutscene detection)
         static float lastHw = -1.0f, lastFov = -1.0f;
         float f = 0.0f, hw = 0.0f;

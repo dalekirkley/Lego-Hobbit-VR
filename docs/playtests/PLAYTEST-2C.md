@@ -14,3 +14,10 @@
 | 5 | Quit through Pause → Quit Game. | No crash. | |
 
 When you're done, reply "PLAYTEST-2C done", with yes/no for items 2, 3 and 4.
+
+## Results
+2026-12-21, 12:16-12:21, started from Steam on the PC.
+- Item 2: no curved screen (your words: "the second screen issue is fixed"). Steam grabbed only a 100x30 picture this time.
+- Frame rate: the game ran at 72-180 frames a second (it was 25-44 in PLAYTEST-2B).
+- Item 3: the intro couldn't be skipped. The log shows the presses arriving. The game itself ignores the controller in the opening intro, and hold-A leaves it out on purpose (BUG-011).
+- Item 4: "lots of frame rate judder, and dropping back to flat screen" → BUG-012, a split-second cutscene ↔ play flicker (481 times), fix built.

@@ -76,19 +76,26 @@ Fix: in VR the picture stays the headset's size; the same-size Reset is then ski
 Also seen: the headset program enables the Steam Frame controller profile, but SteamVR bound the Touch/Index profiles, so the mod used its generic layout (works; the labelled-button layout of Harry Potter's D-014 is not active). Watch.
 
 ### BUG-009: very low frame rate in the headset (PLAYTEST-2B)
-Status: open | Severity: 1 (the playtest had to stop) | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
+Status: cause confirmed (PLAYTEST-2C, started from the PC: 72-180 fps, Steam grabbed only a 100x30 picture); same workaround as BUG-010 | Severity: 1 (the playtest had to stop) | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
 What: 25–44 game frames a second (it was 144 on 2026-12-20) in menus, cutscenes and play. The headset side fell to 24–71 of 72. Present took 20–27 ms (it was 4–5).
 Evidence: lhobvr.log 11:49–11:52; Steam `logs/gameoverlay_renderer.7.txt`: "Starting movie recording at 4408x2480" at 11:49:26 (stopped only 11:50:20–25); `streaming_log.txt`: "Streamed game has created a window", capture not cleared (on 2026-12-20 20:47 it was cleared within 1 s).
 Hypothesis: Steam streamed the game to the Steam Frame as a flat game and copied every 4408×2480 frame for it. The game was probably started from the headset's Steam library this time, which sent a "ShowGame" request (vrserver 11:49:08). The new Harry Potter features are probably not the cause: the overlay grabbed frames from the very first frame, before any of them was active.
 Check: start the game from Steam on the PC, then put the headset on (PLAYTEST-2C). If the frame rate is back and the curved screen is gone, the mod fix is to stop Steam from grabbing the frames whatever way the game is started.
 
 ### BUG-010: a second, curved screen shows the game the whole time
-Status: open | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
+Status: workaround confirmed (PLAYTEST-2C: start the game from Steam on the PC → no curved screen, frame rate back at 72-180); open for a fix that doesn't depend on how the game is started | Severity: 3 | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
 What: next to the 3D view, a curved flat screen shows the same game picture throughout, including during play.
 Hypothesis: same cause as BUG-009. This is Steam's own screen for a flat game streamed to the Steam Frame, not something the mod draws: the mod sends only flat panels, never a curved one.
 
 ### BUG-011: controllers don't work in the intro
-Status: open | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
+Status: likely not a mod bug (PLAYTEST-2C: presses reached the game at 12:17:27-41; the game itself stops reading the controller in the opening intro, 12:17:22-47, and the mod's hold-A fast-forward leaves that part out on purpose, carried over from Harry Potter). Open until you decide whether hold-A should speed up the intro too | Severity: 3 | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
 What: the controllers did nothing during the intro screens. They worked later in 3D.
 Evidence: lhobvr.log 11:49:27: "VR controllers not reaching the game (SteamVR has not given this game input focus...)"; host log: no controller profile at 19:49:27 UTC.
 Hypothesis: same cause as BUG-009. Steam's flat-game screen held the controllers until the 3D view took over.
+
+### BUG-012: judder and split-second drops to the flat screen in play
+Status: fix built (table.cutscene_settle_s), not yet tested in the headset | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2C, 2026-12-21
+What: "lots of frame rate judder, and dropping back to flat screen".
+Evidence: lhobvr.log 12:18-12:21: 481 switches cutscene ↔ play; 468 of them lasted under 50 ms (mostly at 35 or 24 camera records, which are gameplay). The headset got only 208-717 of the 720 3D pictures per 10 s; the rest went to the flat screen.
+Cause: the cutscene test (camera_hook::InCutscene: black bars, or no character with 20-26 camera records) flickers in some gameplay. At 35 records only the black-bar test can fire, so some gameplay pass sets a full-width, shorter viewport for a frame.
+Fix: the cutscene answer only changes once the raw test has held for 0.25 s (table.cutscene_settle_s, 0 = off). Each change now logs why (black bars and their size, front end, camera records), so any remaining false cutscene can be traced. Cost: real cutscenes switch to the flat screen 0.25 s later.
