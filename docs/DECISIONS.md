@@ -87,3 +87,11 @@ Chose: cutscene = the game builds no character camera target and has 20-26 camer
 Assumed: later cutscenes (inside levels) look the same; the headset test or the next fake-headset runs must confirm.
 Checked (fake headset, new game without saving): the opening cutscene was detected and shown in the cutscene view; holding A gave "fast-forward ON" for exactly the 6 s held; game frames stretched to ~60 ms (4x); the cutscene took 64 s against 83 s without fast-forward (6 s x 3 saved = 18 s); play started normally after it.
 Ported: `cutscene_ff` (flag cutscene.fast_forward_hold) and Harry Potter's settings cutscene.fast_forward_button / _speed / _story_only; xinput_hook::PollIfIdle (the game stops reading the controller during cutscenes).
+
+### D-016: The Hobbit's HUD = everything drawn after the final filter
+Date: 2026-12-20  Stage: 2 (Harry Potter port, HUD panel)
+Found (shader survey, diagnostics.recon): Harry Potter's rule (a sprite shader with kTint + uvOffset01 drawing onto the screen) finds nothing here. The Hobbit draws the whole frame into a picture of its own, runs a final filter (shader g_MainFilterVS), draws the HUD into that finished picture (about 17 draws: two 2D sprite shaders plus 3D icons), then copies it onto the screen in one draw.
+Chose: HUD = draws into the finished picture after the last g_MainFilterVS pass, before the copy. They go to Harry Potter's panel (host patch 0009) in the headset view; flat screens (menus, cutscenes) keep the HUD as before. Harry Potter's rule stays as a second way in.
+Also: glows the game adds on top (DESTBLEND = ONE) leave the panel's see-through value alone; before this a dark solid block covered the middle third of the panel. After: the only solid parts are the map and the text.
+Also: the shared HUD name is now "Local\LegoHobbitVR_HUD" in both the mod and the headset program (patch 0009 updated, headset program rebuilt), so a Harry Potter game on this PC can never share it. The viewport hook stays The Hobbit's own and passes each viewport to the panel.
+Checked (fake headset): the map and "Press F2" text left the 3D picture; ~1,400 HUD draws a second went to the panel picture; the saved panel picture shows the map and the text on a see-through background. Not yet seen: the panel itself in the headset (the pretend headset stands in for the headset program).

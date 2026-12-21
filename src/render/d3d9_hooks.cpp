@@ -31,6 +31,7 @@
 #include "render/camera_hook.h"
 #include "render/ex_pools.h"
 #include "input/cutscene_ff.h"
+#include "render/hud_panel.h"
 #include "render/osd.h"
 #include "render/tabletop.h"
 #include "render/vignette.h"
@@ -83,7 +84,7 @@ HRESULT STDMETHODCALLTYPE HookSetViewport(IDirect3DDevice9* dev, const D3DVIEWPO
         else if (g_vpCount < 8)
             g_vp[g_vpCount++] = {vp->X, vp->Y, vp->Width, vp->Height, 1};
     }
-    return g_realSetViewport(dev, vp);
+    return lhobvr::hud_panel::FilterViewport(dev, vp, g_realSetViewport);  // hud.panel scales it while drawing the HUD
 }
 
 DWORD g_bbW = 0, g_bbH = 0;
@@ -328,6 +329,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
                                       const RGNDATA* dirty) {
     LARGE_INTEGER modStart, modEnd, qpf;
     QueryPerformanceCounter(&modStart);
+    lhobvr::hud_panel::OnPresentStart();  // the game's HUD drawing is over for this frame
     lhobvr::frame_stats::BeforePresent(dev);
     lhobvr::ex_pools::OnPresent();  // textures filled since the last frame (render.texture_staging)
     const uint32_t frame = ++g_frames;
@@ -354,6 +356,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhobvr::osd::OnPresent(dev);         // view-window readout (Harry Potter)
     lhobvr::frame_grab::OnPresent(dev);  // before the marker: a clean picture of the game
     lhobvr::xr_bridge::OnPresent(dev);   // this frame's picture -> the headset (before the marker)
+    lhobvr::hud_panel::OnPresent();      // hand the HUD picture of a published pair to the headset program
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     lhobvr::frame_grab::OnPresent(dev, true);
     lhobvr::xinput_hook::OnPresent();
@@ -527,6 +530,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
                  reinterpret_cast<void**>(&g_realTestCoop), "IDirect3DDevice9::TestCooperativeLevel");
         g_deviceHooked = ok ? 1 : 0;
         lhobvr::xinput_hook::Install();
+        if (VrOn()) lhobvr::hud_panel::Install(*out, g_deviceIsEx, false);  // Harry Potter's HUD panel (hud.panel)
         lhobvr::camera_hook::Install();
         lhobvr::time_scale::Install();
         if (VrOn()) lhobvr::xr_bridge::OnDeviceCreated(*out);  // only in the game, not the test programs

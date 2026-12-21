@@ -54,7 +54,7 @@ int main() {
         CHECK(c.GetBool("dev.test_profile") == false);
         CHECK(c.GetBool("dev.input_inject") == false);
         CHECK(c.GetBool("render.no_vsync") == false);
-        CHECK(c.All().count("hud.panel") == 0);
+        CHECK(c.All().count("cutscene.screen") == 0);
     }
     // Valid values parse; case, spacing, comments, BOM and sections tolerated
     {

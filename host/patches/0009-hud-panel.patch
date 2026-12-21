@@ -37,7 +37,7 @@ index 3121a18..c069b91 100644
  
 +    // LEGO Hobbit VR (patch 0009) -------------------------------------------------
 +    // The mod draws the game's 2D HUD into a shared picture (left-eye frames,
-+    // headset view only) and names it in "Local\LegoHPVR_HUD". It is shown as
++    // headset view only) and names it in "Local\LegoHobbitVR_HUD". It is shown as
 +    // a quad in the room that follows your gaze: small looks (20 degrees
 +    // sideways, 15 up/down) leave it still, bigger ones bring it along smoothly.
 +    bool PlaceHud(XrPosef& pose, float dist, float drop) {
@@ -93,7 +93,7 @@ index 3121a18..c069b91 100644
 +        if (!hud_) {
 +            if (now - hudLastOpen_ < std::chrono::seconds(1)) return 0;
 +            hudLastOpen_ = now;
-+            hudMap_ = OpenFileMappingW(FILE_MAP_READ, FALSE, L"Local\\LegoHPVR_HUD");
++            hudMap_ = OpenFileMappingW(FILE_MAP_READ, FALSE, L"Local\\LegoHobbitVR_HUD");
 +            if (!hudMap_) return 0;
 +            hud_ = static_cast<const HudShare*>(MapViewOfFile(hudMap_, FILE_MAP_READ, 0, 0, sizeof(HudShare)));
 +            if (!hud_) {

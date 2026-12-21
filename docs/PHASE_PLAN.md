@@ -65,7 +65,7 @@ Every Harry Potter part The Hobbit lacks, in this order. "Re-find" means it uses
 - [x] Controllers as a gamepad, recentre, hand swap, input log (BUG-007)
 - [x] (built 2026-12-20, fake-headset checked; headset test pending) Views: table-top + game-camera view, view box fade, free camera, Return To Play Area (`tabletop`, `view_align`, `vignette`, `osd`): replaces Stage 2's slimmer `stereo_view`; 1 address to re-find
 - [x] (built 2026-12-20, fake-headset checked; headset test pending) Cutscenes on a flat screen, cutscene fast-forward (`cutscene_ff`)
-- [ ] HUD panel (`hud_panel`): 5 addresses to re-find
+- [x] (built 2026-12-20, fake-headset checked; headset test pending) HUD panel (`hud_panel`): no addresses needed - found by the final filter shader (D-016)
 - [ ] VR Options in the game's pause menu (`vr_options`) and the game's own font (`game_font`): 9 addresses to re-find
 - [ ] Shader stutter fix (`shader_pairs`, `shader_rules`), loading cap (`load_cap`, 3 addresses), effects survey and stutter probes (`recon`, `ctab`, `target_ring`, `motion_blur`, `watch`, `sleep_watch`, `hitch_probe`, `ex_survey`)
 - Not ported: `portraits` (Hogwarts' moving paintings) and `collision_guard` (a fix for one Harry Potter crash); only if The Hobbit shows the same problem.

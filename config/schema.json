@@ -289,8 +289,8 @@
       "type": "bool",
       "default": true,
       "section": "HUD",
-      "label": "On-screen info on a floating panel that follows your gaze",
-      "stage": 8
+      "label": "Hearts, studs and other on-screen info on a panel in the room that follows your gaze, instead of painted on your eyes (Stage 8)",
+      "stage": 2
     },
     "hud.panel_distance": {
       "type": "float",
@@ -298,8 +298,8 @@
       "min": 0.6,
       "max": 4.0,
       "section": "HUD",
-      "label": "HUD panel distance (metres)",
-      "stage": 8
+      "label": "HUD panel: how far in front of you (metres; VR Options > HUD Distance)",
+      "stage": 2
     },
     "hud.panel_width": {
       "type": "float",
@@ -307,8 +307,8 @@
       "min": 0.4,
       "max": 4.0,
       "section": "HUD",
-      "label": "HUD panel width (metres)",
-      "stage": 8
+      "label": "HUD panel: how wide (metres; the game's whole screen layout, mostly see-through; VR Options > HUD Size)",
+      "stage": 2
     },
     "cutscene.screen": {
       "type": "bool",
@@ -738,6 +738,29 @@
       "default": true,
       "section": "Cutscenes",
       "label": "Fast-forward only in story cutscenes (not the opening intro, menus or loading screens)",
+      "stage": 2
+    },
+    "hud.panel_right_eye_draw": {
+      "type": "bool",
+      "default": false,
+      "section": "HUD",
+      "label": "HUD panel: the right eye draws the HUD too, into a picture nobody sees, so both eyes do the same work (tried for BUG-019: no effect)",
+      "stage": 2
+    },
+    "hud.panel_show": {
+      "type": "bool",
+      "default": true,
+      "section": "HUD",
+      "label": "HUD panel: show it (VR Options > HUD); off = no on-screen info at all while playing",
+      "stage": 2
+    },
+    "hud.panel_drop": {
+      "type": "float",
+      "default": 0.1,
+      "min": -1.0,
+      "max": 1.0,
+      "section": "HUD",
+      "label": "HUD panel: how far below eye height its centre sits (metres; needs game restart)",
       "stage": 2
     }
   }
