@@ -16,6 +16,9 @@ void SetHoldScale(double s);
 // vr.even_frame_clock): this frame starts exactly one average frame time after
 // the last one, whatever Present waited for.
 void FrameBoundary(bool even);
+// vr.headset_clock: before FrameBoundary - when the coming frame's picture will
+// be shown (ns, 0 = unknown) and the shortest step the frame after can take.
+void SetNextDisplay(uint64_t displayNs, uint64_t minNextNs);
 // The game-clock speed in effect now (1 = normal).
 double Applied();
 // Real (unscaled) clocks for the mod's own timing - table smoothing, combos.

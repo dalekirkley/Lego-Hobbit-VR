@@ -401,6 +401,11 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     QueryPerformanceCounter(&p0);
     const HRESULT hr = g_realPresent(dev, src, dst, wnd, dirty);
     QueryPerformanceCounter(&p1);
+    {   // vr.headset_clock: game time follows the headset's display times
+        const lhobvr::xr_bridge::EyeTarget nx = lhobvr::xr_bridge::NextEye();
+        const bool on = cfg->GetBool("vr.headset_clock") && nx.valid;
+        lhobvr::time_scale::SetNextDisplay(on ? nx.displayNs : 0, on ? nx.minNextNs : 0);
+    }
     lhobvr::time_scale::FrameBoundary(cfg->GetBool("vr.even_frame_clock") && lhobvr::xr_bridge::HeadsetPaced());
     QueryPerformanceCounter(&p2);
     lhobvr::hitch_probe::NotePresent((p1.QuadPart - p0.QuadPart) * 1000.0 / qpf.QuadPart,

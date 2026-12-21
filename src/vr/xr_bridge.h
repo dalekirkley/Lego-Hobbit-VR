@@ -37,6 +37,11 @@ struct EyeTarget {
     float fov[4] = {};        // left, right, up, down (radians)
     float headPos[3] = {};    // mid-point between the eyes
     uint32_t recenterGeneration = 0;
+    // vr.headset_clock: when this frame's picture will be shown in the headset
+    // (OpenXR ns; the second eye of a pair gets half a headset frame later) and
+    // the shortest step the next frame can take. 0 = unknown.
+    uint64_t displayNs = 0;
+    uint64_t minNextNs = 0;
 };
 EyeTarget NextEye();
 

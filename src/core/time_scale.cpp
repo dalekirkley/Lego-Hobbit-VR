@@ -161,6 +161,17 @@ void OnPresent() {
     }
 }
 
+// vr.headset_clock (BUG-013): each frame's game time steps by exactly the time
+// between the headset moments its picture is shown, so motion on screen is
+// even. The average-frame-time clock (below) still runs when that is unknown.
+uint64_t g_dispNs = 0, g_dispMinNext = 0, g_lastDispNs = 0;
+unsigned g_byDisplay[2] = {}, g_clamped = 0;
+void SetNextDisplay(uint64_t displayNs, uint64_t minNextNs) {
+    AcquireSRWLockExclusive(&g_lock);
+    g_dispNs = displayNs, g_dispMinNext = minNextNs;
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
 void FrameBoundary(bool even) {
     if (!g_installed) return;
     LARGE_INTEGER real;
@@ -182,11 +193,26 @@ void FrameBoundary(bool even) {
         if (catchUp < -0.0005) catchUp = -0.0005;
         // this frame starts where the last one's slot ended (the cap the clock waited at)
         int64_t target = g_cap != INT64_MAX ? g_cap : g_frameStart + static_cast<int64_t>(g_stepSec * g_applied * g_freq);
-        if (target < g_lastOut) target = g_lastOut;
+        double dispStep = 0.0;
+        if (g_dispNs && g_lastDispNs && g_dispNs > g_lastDispNs) dispStep = (g_dispNs - g_lastDispNs) / 1e9;
+        const bool byDisplay = dispStep > 0.001 && dispStep < 0.06 && g_dispMinNext;
+        if (byDisplay) {
+            if (catchUp > 0.0002) catchUp = 0.0002;
+            if (catchUp < -0.0002) catchUp = -0.0002;
+            target = g_frameStart + static_cast<int64_t>((dispStep + catchUp) * g_applied * g_freq);
+        }
+        ++g_byDisplay[byDisplay ? 1 : 0];
+        g_lastDispNs = g_dispNs;
+        if (target < g_lastOut) {
+            ++g_clamped;
+            target = g_lastOut;
+        }
         g_hidden += now - target;
         g_frameStart = target;
-        g_cap = target + static_cast<int64_t>((g_stepSec + catchUp) * g_applied * g_freq);
+        g_cap = byDisplay ? target + static_cast<int64_t>(g_dispMinNext / 1e9 * g_applied * g_freq)
+                          : target + static_cast<int64_t>((g_stepSec + catchUp) * g_applied * g_freq);
     } else {
+        g_lastDispNs = 0;
         if (g_cap != INT64_MAX && now < g_lastOut) g_hidden -= g_lastOut - now;  // leaving: no jump back
         g_frameStart = g_qpc.At(real.QuadPart) - g_hidden;
         g_cap = INT64_MAX;
@@ -205,8 +231,9 @@ void FrameBoundary(bool even) {
         prev = g_frameStart;
         if (!lastLog) lastLog = real.QuadPart;
         if (real.QuadPart - lastLog > 10 * g_freq && n) {
-            LOG_I("time_scale: game frame steps %.2f..%.2f ms over %u frames (%u on the even clock), held back %.1f ms",
-                  lo * 1000.0 / g_freq, hi * 1000.0 / g_freq, n, nEven, g_hidden * 1000.0 / g_freq);
+            LOG_I("time_scale: game frame steps %.2f..%.2f ms over %u frames (%u on the even clock, %u timed by the headset, %u held at the last value), held back %.1f ms",
+                  lo * 1000.0 / g_freq, hi * 1000.0 / g_freq, n, nEven, g_byDisplay[1], g_clamped, g_hidden * 1000.0 / g_freq);
+            g_byDisplay[0] = g_byDisplay[1] = 0, g_clamped = 0;
             lastLog = real.QuadPart, lo = INT64_MAX, hi = 0, n = 0, nEven = 0;
         }
     }

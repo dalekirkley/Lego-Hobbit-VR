@@ -152,6 +152,13 @@
       "label": "Share eye pictures on the graphics card (needs game restart)",
       "stage": 2
     },
+    "vr.headset_clock": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Game time follows the headset: each picture moves the game on by exactly the time between the moments the headset shows them, so movement is even (BUG-013; needs the even game clock)",
+      "stage": 2
+    },
     "vr.pair_same_moment": {
       "type": "bool",
       "default": true,

@@ -125,6 +125,7 @@ uint64_t FakeTick() {
 void FakeRequest(FearVrRenderRequest& out) {
     out = {};
     out.frameId = FakeTick();
+    out.predictedDisplayTimeNs = out.frameId * 1000000000ULL / 72ULL;  // vr.headset_clock
     // dev.fake_head_x: move the pretend head sideways (metres), live
     const float hx = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_x"));
     // dev.fake_head_yaw / _pitch: turn the pretend head (degrees, live; positive = left / up)
@@ -747,6 +748,20 @@ void SetNext(Kind kind, int eye, const FearVrRenderRequest& req, float movie = 0
         t.headPos[1] = 0.5f * (req.eye[0].pose.py + req.eye[1].pose.py);
         t.headPos[2] = 0.5f * (req.eye[0].pose.pz + req.eye[1].pose.pz);
         t.recenterGeneration = req.recenterGeneration;
+        // vr.headset_clock: the headset frame period, from successive requests
+        static uint64_t lastReqNs = 0;
+        static double periodNs = 1e9 / 72.0;
+        const uint64_t ns = req.predictedDisplayTimeNs;
+        if (ns > lastReqNs && lastReqNs) {
+            const double d = static_cast<double>(ns - lastReqNs);
+            if (d > 5e6 && d < 30e6) periodNs += 0.05 * (d - periodNs);
+        }
+        if (ns > lastReqNs) lastReqNs = ns;
+        if (ns) {
+            const uint64_t half = static_cast<uint64_t>(periodNs * 0.5);
+            t.displayNs = ns + (t.second ? half : 0);
+            t.minNextNs = t.stereo ? half : static_cast<uint64_t>(periodNs);
+        }
     }
     g_next = t;
     ReleaseSRWLockExclusive(&g_lock);
