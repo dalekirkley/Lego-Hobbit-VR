@@ -15,6 +15,8 @@
 #include "core/config.h"
 #include "core/entry.h"
 #include "diagnostics/log.h"
+#include "render/stereo_view.h"
+#include "render/view_math.h"
 
 namespace lhobvr::camera_hook {
 namespace {
@@ -56,6 +58,61 @@ bool g_haveTarget = false;
 float g_target[16];
 
 float g_raise = 0.0f;  // camera.debug_raise, read once per frame
+
+// Stage 2: the lens inputs in a camera record. Right after BuildView the game
+// builds the record's projection (+0x100) from them (exe+0x1AA918 onwards):
+// +0x340 vertical FOV (radians, 0.75 in gameplay), +0x348 height/width
+// (0.5625), +0x34C near, +0x350 far. Read from the running game, 2026-12-20.
+constexpr int kFovIdx = 0x340 / 4, kHwIdx = 0x348 / 4;
+
+// Per record: the lens the game gave it and the one we last put in, so the
+// game's own lens comes back when 3D stops (the record may not be refilled).
+struct LensSlot {
+    float* rec;
+    float gameFov, gameHw, ourFov, ourHw;
+};
+LensSlot g_lens[32];
+unsigned g_lensCount = 0;
+SRWLOCK g_lensLock = SRWLOCK_INIT;
+float g_gameFovMain = 0.0f, g_gameHwMain = 0.0f;  // the main record's own lens
+
+LensSlot* FindLens(float* rec) {
+    for (unsigned i = 0; i < g_lensCount; ++i)
+        if (g_lens[i].rec == rec) return &g_lens[i];
+    if (g_lensCount < 32) {
+        g_lens[g_lensCount] = {rec, 0, 0, 0, 0};
+        return &g_lens[g_lensCount++];
+    }
+    return nullptr;
+}
+
+// want: put fov/hw in; otherwise put the game's own back if ours is there.
+void ApplyLens(float* rec, bool want, float fov, float hw, bool isMain) {
+    AcquireSRWLockExclusive(&g_lensLock);
+    __try {
+        LensSlot* s = FindLens(rec);
+        if (s) {
+            const float cf = rec[kFovIdx], ch = rec[kHwIdx];
+            const bool ours = s->ourFov != 0.0f && cf == s->ourFov && ch == s->ourHw;
+            if (!ours) s->gameFov = cf, s->gameHw = ch;  // the game (re)set it
+            if (isMain) g_gameFovMain = s->gameFov, g_gameHwMain = s->gameHw;
+            // only lenses like the scene's (a narrow or odd one is something else)
+            const bool sceneLike = s->gameFov > 0.2f && s->gameFov < 2.0f && s->gameHw > 0.2f && s->gameHw < 2.0f;
+            if (want && sceneLike) {
+                rec[kFovIdx] = fov, rec[kHwIdx] = hw;
+                s->ourFov = fov, s->ourHw = hw;
+            } else if (ours) {
+                rec[kFovIdx] = s->gameFov, rec[kHwIdx] = s->gameHw;
+                s->ourFov = s->ourHw = 0.0f;
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    ReleaseSRWLockExclusive(&g_lensLock);
+}
+
+std::atomic<unsigned> g_eyeCams{0}, g_eyeCamsLast{0};  // records given an eye camera
+std::atomic<DWORD> g_camThread{0};                     // thread that builds camera records
 
 void NoteCamera(const float* cam) {
     const unsigned n = g_camCount.load();
@@ -112,15 +169,46 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         return;
     }
     ++g_camCalls;
+    g_camThread = GetCurrentThreadId();
     const bool hud = IsHudCamera(world);
+    float mainNow[16];
+    bool isMain = false;
     if (!hud) {
         AcquireSRWLockExclusive(&g_mainLock);
         if (!g_haveMainThis) {
             memcpy(g_mainThis, world, sizeof(world));
             g_mainRecThis = cameraWorld;
             g_haveMainThis = true;
+            isMain = true;
         }
+        memcpy(mainNow, g_mainThis, sizeof(mainNow));
         ReleaseSRWLockExclusive(&g_mainLock);
+    }
+
+    // Stage 2 (features.stereo_view): this frame is for one headset eye. Scene
+    // records get the eye's camera (a record that differs from the main one -
+    // another pass - keeps its offset from it) and the eye's lens. HUD records
+    // are left alone.
+    if (!hud) {
+        float eye[16];
+        const bool stereo = stereo_view::EyeCamera(eye);
+        float fov = 0.0f, hw = 0.0f;
+        const bool lens = stereo && stereo_view::Lens(fov, hw);
+        ApplyLens(const_cast<float*>(cameraWorld), lens, fov, hw, isMain);
+        if (stereo) {
+            float use[16];
+            if (memcmp(world, mainNow, sizeof(world)) == 0) {
+                memcpy(use, eye, sizeof(use));
+            } else {
+                float inv[16], rel[16];
+                InvertRigid(inv, mainNow);
+                MatMul(rel, world, inv);
+                MatMul(use, rel, eye);
+            }
+            ++g_eyeCams;
+            g_real(outView, use);
+            return;
+        }
     }
 
     if (!hud && g_raise != 0.0f) {
@@ -215,6 +303,16 @@ bool MainCameraWorld(float out[16]) {
     ReleaseSRWLockShared(&g_mainLock);
     return ok;
 }
+
+bool GameLens(float& fovV, float& hOverW) {
+    AcquireSRWLockShared(&g_lensLock);
+    fovV = g_gameFovMain, hOverW = g_gameHwMain;
+    ReleaseSRWLockShared(&g_lensLock);
+    return fovV > 0.0f && hOverW > 0.0f;
+}
+
+unsigned EyeCamerasLastFrame() { return g_eyeCamsLast.load(); }
+unsigned CameraThread() { return g_camThread.load(); }
 
 bool MainCameraLens(float& fovV, float& hOverW) {
     AcquireSRWLockShared(&g_mainLock);
@@ -335,6 +433,7 @@ void OnPresent() {
     g_camCountLast = g_camCount.exchange(0);
     g_raisedLast = g_raised.exchange(0);
     g_camCallsLast = g_camCalls.exchange(0);
+    g_eyeCamsLast = g_eyeCams.exchange(0);
     AcquireSRWLockExclusive(&g_mainLock);
     g_haveMainLast = g_haveMainThis;
     if (g_haveMainThis) memcpy(g_mainLast, g_mainThis, sizeof(g_mainThis));

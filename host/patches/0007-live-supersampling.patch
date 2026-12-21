@@ -1,0 +1,321 @@
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+index 2fec9b7..932dede 100644
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -4,6 +4,7 @@
+ #include <array>
+ #include <atomic>
+ #include <chrono>
++#include <cmath>
+ #include <condition_variable>
+ #include <cstdint>
+ #include <cstring>
+@@ -112,7 +113,7 @@ std::string UtcTimestamp(bool fileSafe) {
+ // Geschrieben wird auf einem eigenen Faden.
+ //
+ // Vorher stand in `Write` beides: ein `flush` auf die Logdatei und ein
+-// `std::endl` auf die Konsole — zwei synchrone Ein-/Ausgaben mitten im
++// `std::endl` auf die Konsole â€” zwei synchrone Ein-/Ausgaben mitten im
+ // 90-Hz-Takt, denn der Bildfaden loggt selbst (Eingabeproben, Sitzungs-
+ // wechsel, Slotimporte). Ein Konsolenschreibvorgang unter Windows kostet
+ // Millisekunden, wenn die Gegenstelle gerade nicht liest. Im Lauf vom
+@@ -380,7 +381,7 @@ enum class LoopResult {
+ class Host {
+ public:
+     explicit Host(const OpenXrHostOptions& options)
+-        : options_(options), logger_(options.logDirectory) {
++        : options_(options), logger_(options.logDirectory), liveSs_(options.supersampling) {
+         logger_.Write("INFO", "host_start",
+                       std::string("version=") + FEARVR_VERSION_STRING +
+                           " git=" + FEARVR_GIT_HASH +
+@@ -404,10 +405,10 @@ public:
+     int Run() {
+         try {
+             CreateInstance();
+-            // Das HMD-System zuerst auflösen. SteamVR kann zwar eine
++            // Das HMD-System zuerst auflÃ¶sen. SteamVR kann zwar eine
+             // OpenXR-Instance anlegen, den Server ohne verbundenes Headset
+-            // danach aber wieder beenden. Würden wir vorher Action-Pfade
+-            // anlegen, erschiene dieser Zustand irreführend als
++            // danach aber wieder beenden. WÃ¼rden wir vorher Action-Pfade
++            // anlegen, erschiene dieser Zustand irrefÃ¼hrend als
+             // Controller-Fehler statt als XR_ERROR_FORM_FACTOR_UNAVAILABLE.
+             CreateSystemAndDevice();
+             xrInput_ = std::make_unique<XrInput>(
+@@ -858,77 +859,7 @@ private:
+             projectionViews_[eye].type =
+                 XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW;
+ 
+-            const XrViewConfigurationView& configuration =
+-                viewConfiguration_[eye];
+-            Swapchain& swapchain = swapchains_[eye];
+-            // LEGO Hobbit VR: SteamVR's recommended size (which already includes
+-            // SteamVR's own resolution setting) x the mod's supersampling
+-            const float ss = options_.supersampling;
+-            const std::uint32_t requestedWidth = (std::max)(
+-                256U, static_cast<std::uint32_t>(
+-                          configuration.recommendedImageRectWidth * ss + 0.5F));
+-            const std::uint32_t requestedHeight = (std::max)(
+-                256U, static_cast<std::uint32_t>(
+-                          configuration.recommendedImageRectHeight * ss + 0.5F));
+-            const std::uint32_t width = (std::min)(
+-                requestedWidth, configuration.maxImageRectWidth);
+-            const std::uint32_t height = (std::min)(
+-                requestedHeight, configuration.maxImageRectHeight);
+-            swapchain.width = static_cast<std::int32_t>(width);
+-            swapchain.height = static_cast<std::int32_t>(height);
+-            if (eye == 0) {
+-                std::ostringstream sizeMessage;
+-                sizeMessage << "recommended=" << configuration.recommendedImageRectWidth << "x"
+-                            << configuration.recommendedImageRectHeight << " supersampling=" << ss
+-                            << " eye=" << width << "x" << height << " max="
+-                            << configuration.maxImageRectWidth << "x" << configuration.maxImageRectHeight;
+-                logger_.Write("INFO", "lhobvr_eye_size", sizeMessage.str());
+-                WriteEyeSizeFile(configuration.recommendedImageRectWidth,
+-                                 configuration.recommendedImageRectHeight, width, height);
+-            }
+-
+-            XrSwapchainCreateInfo createInfo{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+-            createInfo.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
+-            createInfo.format = static_cast<std::int64_t>(swapchainFormat_);
+-            createInfo.sampleCount = 1;
+-            createInfo.width = width;
+-            createInfo.height = height;
+-            createInfo.faceCount = 1;
+-            createInfo.arraySize = 1;
+-            createInfo.mipCount = 1;
+-            CheckXr(instance_,
+-                    xrCreateSwapchain(session_, &createInfo,
+-                                      &swapchain.handle),
+-                    "xrCreateSwapchain");
+-
+-            std::uint32_t imageCount = 0;
+-            CheckXr(instance_,
+-                    xrEnumerateSwapchainImages(swapchain.handle, 0, &imageCount,
+-                                               nullptr),
+-                    "xrEnumerateSwapchainImages(count)");
+-            swapchain.images.resize(imageCount);
+-            for (auto& image : swapchain.images) {
+-                image.type = XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR;
+-                image.next = nullptr;
+-                image.texture = nullptr;
+-            }
+-            CheckXr(
+-                instance_,
+-                xrEnumerateSwapchainImages(
+-                    swapchain.handle, imageCount, &imageCount,
+-                    reinterpret_cast<XrSwapchainImageBaseHeader*>(
+-                        swapchain.images.data())),
+-                "xrEnumerateSwapchainImages");
+-            swapchain.renderTargets.clear();
+-            swapchain.renderTargets.resize(imageCount);
+-
+-            XrCompositionLayerProjectionView& projection =
+-                projectionViews_[eye];
+-            projection.subImage.swapchain = swapchain.handle;
+-            projection.subImage.imageRect.offset = {0, 0};
+-            projection.subImage.imageRect.extent = {swapchain.width,
+-                                                    swapchain.height};
+-            projection.subImage.imageArrayIndex = 0;
++            BuildEyeSwapchain(eye, liveSs_);
+         }
+ 
+         std::ostringstream swapchainMessage;
+@@ -1145,6 +1076,7 @@ private:
+             XR_TYPE_COMPOSITION_LAYER_QUAD};
+ 
+         awayFrame_ = 0.0F;
++        PollSupersampling();
+         if (frameState.shouldRender == XR_TRUE) {
+             XrViewLocateInfo locateInfo{XR_TYPE_VIEW_LOCATE_INFO};
+             locateInfo.viewConfigurationType =
+@@ -1328,7 +1260,7 @@ private:
+                         // Ohne Treffer bekommt das alte Bild die *aktuelle*
+                         // Pose aufgedrueckt. Der Kompositor haelt es dann
+                         // faelschlich fuer frisch und korrigiert nichts mehr
+-                        // — die Welt haengt sichtbar nach. Zaehlen, damit
++                        // â€” die Welt haengt sichtbar nach. Zaehlen, damit
+                         // dieser Fall nicht unbemerkt bleibt.
+                         ++poseFallbacks_;
+                     }
+@@ -1516,7 +1448,7 @@ private:
+                 layerCount += SubmitAwayLayers(awayQuads, layers + 1);
+                 // Ein Frame gilt als wiederverwendet, wenn seit der letzten
+                 // Einreichung kein neues Spielbild importiert wurde. Das
+-                // passiert regulär, sobald die XR-Displayrate über der
++                // passiert regulÃ¤r, sobald die XR-Displayrate Ã¼ber der
+                 // Spiel-FPS liegt.
+                 const std::uint64_t imageGeneration =
+                     ipcBridge_ ? ipcBridge_->LatestGeneration() : 0;
+@@ -1538,7 +1470,7 @@ private:
+         // allein, dass alles vor `xrEndFrame` eingereicht ist.
+         if (layerCount != 0) {
+             // Verdaechtig Nummer eins: `Flush` kann blockieren, wenn die
+-            // Befehlswarteschlange des Treibers voll ist — und der grosse
++            // Befehlswarteschlange des Treibers voll ist â€” und der grosse
+             // GPU-Verbraucher auf diesem Rechner ist das Spiel selbst.
+             const auto flushStart = SteadyClock::now();
+             deviceContext_->Flush();
+@@ -1568,7 +1500,7 @@ private:
+         // Kompositor das Bild entgegen und drosselt uns auf seinen Takt.
+         //
+         // Der Lauf vom 28.07.2026 hat das entschieden: In 102 Spielfenstern
+-        // lag die groesste *eigene* Spitze bei 576 µs, im Mittel 180 µs —
++        // lag die groesste *eigene* Spitze bei 576 Âµs, im Mittel 180 Âµs â€”
+         // und jedes der 19 Fenster mit einem Bild ueber 11,1 ms ging zu ueber
+         // 90 % auf `xrEndFrame` zurueck. Wuerde man das mitzaehlen, meldete
+         // `long_frames` genau das als Ruckler, was ein VR-Programm tun soll,
+@@ -1596,10 +1528,10 @@ private:
+                submittedFrames_ >= options_.maxFrames;
+     }
+ 
+-    // Fasst ein Messfenster zu genau einer Zeile zusammen (ANWEISUNG.md §14:
++    // Fasst ein Messfenster zu genau einer Zeile zusammen (ANWEISUNG.md Â§14:
+     // Game-FPS/XR-Displayrate, reused frames, Renderzeit links/rechts und
+-    // Host-Copyzeit). Alle Zähler werden danach zurückgesetzt, damit die
+-    // Zeilen unabhängig voneinander auswertbar bleiben.
++    // Host-Copyzeit). Alle ZÃ¤hler werden danach zurÃ¼ckgesetzt, damit die
++    // Zeilen unabhÃ¤ngig voneinander auswertbar bleiben.
+     void LogPerformanceWindow() {
+         const auto now = std::chrono::steady_clock::now();
+         const auto windowMicroseconds =
+@@ -1696,6 +1628,110 @@ private:
+         return static_cast<std::uint32_t>(handles);
+     }
+ 
++    // LEGO Hobbit VR: one eye's swapchain at SteamVR's recommended size x ss.
++    void BuildEyeSwapchain(std::uint32_t eye, float ss) {
++            const XrViewConfigurationView& configuration =
++                viewConfiguration_[eye];
++            Swapchain& swapchain = swapchains_[eye];
++            // LEGO Hobbit VR: SteamVR's recommended size (which already includes
++            // SteamVR's own resolution setting) x the mod's supersampling
++            const std::uint32_t requestedWidth = (std::max)(
++                256U, static_cast<std::uint32_t>(
++                          configuration.recommendedImageRectWidth * ss + 0.5F));
++            const std::uint32_t requestedHeight = (std::max)(
++                256U, static_cast<std::uint32_t>(
++                          configuration.recommendedImageRectHeight * ss + 0.5F));
++            const std::uint32_t width = (std::min)(
++                requestedWidth, configuration.maxImageRectWidth);
++            const std::uint32_t height = (std::min)(
++                requestedHeight, configuration.maxImageRectHeight);
++            swapchain.width = static_cast<std::int32_t>(width);
++            swapchain.height = static_cast<std::int32_t>(height);
++            if (eye == 0) {
++                std::ostringstream sizeMessage;
++                sizeMessage << "recommended=" << configuration.recommendedImageRectWidth << "x"
++                            << configuration.recommendedImageRectHeight << " supersampling=" << ss
++                            << " eye=" << width << "x" << height << " max="
++                            << configuration.maxImageRectWidth << "x" << configuration.maxImageRectHeight;
++                logger_.Write("INFO", "lhobvr_eye_size", sizeMessage.str());
++                WriteEyeSizeFile(configuration.recommendedImageRectWidth,
++                                 configuration.recommendedImageRectHeight, width, height);
++            }
++
++            XrSwapchainCreateInfo createInfo{XR_TYPE_SWAPCHAIN_CREATE_INFO};
++            createInfo.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
++            createInfo.format = static_cast<std::int64_t>(swapchainFormat_);
++            createInfo.sampleCount = 1;
++            createInfo.width = width;
++            createInfo.height = height;
++            createInfo.faceCount = 1;
++            createInfo.arraySize = 1;
++            createInfo.mipCount = 1;
++            CheckXr(instance_,
++                    xrCreateSwapchain(session_, &createInfo,
++                                      &swapchain.handle),
++                    "xrCreateSwapchain");
++
++            std::uint32_t imageCount = 0;
++            CheckXr(instance_,
++                    xrEnumerateSwapchainImages(swapchain.handle, 0, &imageCount,
++                                               nullptr),
++                    "xrEnumerateSwapchainImages(count)");
++            swapchain.images.resize(imageCount);
++            for (auto& image : swapchain.images) {
++                image.type = XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR;
++                image.next = nullptr;
++                image.texture = nullptr;
++            }
++            CheckXr(
++                instance_,
++                xrEnumerateSwapchainImages(
++                    swapchain.handle, imageCount, &imageCount,
++                    reinterpret_cast<XrSwapchainImageBaseHeader*>(
++                        swapchain.images.data())),
++                "xrEnumerateSwapchainImages");
++            swapchain.renderTargets.clear();
++            swapchain.renderTargets.resize(imageCount);
++
++            XrCompositionLayerProjectionView& projection =
++                projectionViews_[eye];
++            projection.subImage.swapchain = swapchain.handle;
++            projection.subImage.imageRect.offset = {0, 0};
++            projection.subImage.imageRect.extent = {swapchain.width,
++                                                    swapchain.height};
++            projection.subImage.imageArrayIndex = 0;
++    }
++
++    // LEGO Hobbit VR: the mod writes lhobvr-ss.txt when supersampling is changed
++    // in VR; the eye swapchains are rebuilt at the new size right away.
++    void PollSupersampling() {
++        const auto now = std::chrono::steady_clock::now();
++        if (now - lastSsPoll_ < std::chrono::milliseconds(300)) return;
++        lastSsPoll_ = now;
++        wchar_t path[MAX_PATH];
++        const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
++        if (n == 0 || n >= MAX_PATH) return;
++        wchar_t* slash = wcsrchr(path, L'\\');
++        if (!slash) return;
++        wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"lhobvr-ss.txt");
++        FILE* f = nullptr;
++        if (_wfopen_s(&f, path, L"r") != 0 || !f) return;
++        float ss = 0.0F;
++        const int got = fscanf_s(f, "%f", &ss);
++        std::fclose(f);
++        if (got != 1 || !(ss >= 0.5F && ss <= 2.5F) || std::fabs(ss - liveSs_) < 0.004F) return;
++        if (swapchains_.size() != viewConfiguration_.size()) return;
++        for (Swapchain& chain : swapchains_) {
++            if (chain.handle != XR_NULL_HANDLE) xrDestroySwapchain(chain.handle);
++            chain = Swapchain{};
++        }
++        liveSs_ = ss;
++        for (std::uint32_t eye = 0; eye < swapchains_.size(); ++eye) BuildEyeSwapchain(eye, liveSs_);
++        logger_.Write("INFO", "lhobvr_supersampling_live",
++                      "eye swapchains rebuilt: " + std::to_string(swapchains_[0].width) + "x" +
++                          std::to_string(swapchains_[0].height));
++    }
++
+     // LEGO Hobbit VR (patch 0006): the head left the play area -> a black layer
+     // and the "Return To Play Area" message, both fixed to the headset (VIEW
+     // space), drawn by the runtime over the game picture. Returns how many
+@@ -1978,6 +2014,8 @@ private:
+     Swapchain overlayBlack_;
+     Swapchain overlayText_;
+     float awayFrame_{0.0F};
++    float liveSs_{1.0F};
++    std::chrono::steady_clock::time_point lastSsPoll_{};
+     bool appSpaceFloorRelative_{false};
+     XrEnvironmentBlendMode blendMode_{XR_ENVIRONMENT_BLEND_MODE_OPAQUE};
+     DXGI_FORMAT swapchainFormat_{DXGI_FORMAT_UNKNOWN};
+@@ -1995,8 +2033,8 @@ private:
+     std::vector<XrView> locatedViews_;
+     std::vector<XrCompositionLayerProjectionView> projectionViews_;
+     std::vector<Swapchain> swapchains_;
+-    // Renderzeit je Auge (ANWEISUNG.md §14), zwischen zwei perf_frame-
+-    // Meldungen gesammelt und danach zurückgesetzt.
++    // Renderzeit je Auge (ANWEISUNG.md Â§14), zwischen zwei perf_frame-
++    // Meldungen gesammelt und danach zurÃ¼ckgesetzt.
+     struct EyeStats {
+         std::uint64_t samples{0};
+         std::uint64_t totalMicroseconds{0};
+@@ -2019,7 +2057,7 @@ private:
+     std::uint64_t swapWaitMaxMicroseconds_{0};
+     // Die vier bisher unbeobachteten Abschnitte des Bildes. Render- und
+     // Copyzeit sind mit wenigen hundert Mikrosekunden zu klein fuer die
+-    // gemessenen Spitzen — die Zeit muss in einem von diesen sitzen.
++    // gemessenen Spitzen â€” die Zeit muss in einem von diesen sitzen.
+     std::uint64_t inputMaxMicroseconds_{0};
+     std::uint64_t locateMaxMicroseconds_{0};
+     std::uint64_t flushMaxMicroseconds_{0};

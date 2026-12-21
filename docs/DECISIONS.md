@@ -56,3 +56,15 @@ The game starts with vsync off even when its setting says on. `render.flat_vsync
 ### D-009: The thread setting moves to Stage 2
 Date: 2026-12-20  Stage: 1
 `render.render_thread` was planned for Stage 1, but nothing needs it yet: the camera can be found with the game's own setting. It returns in Stage 2, where the two eyes depend on it, so the settings file never shows a setting that does nothing.
+
+### D-011: Stage 2 is built from Harry Potter's finished VR parts
+Date: 2026-12-20  Stage: 2
+Ported (MIT, our own earlier work, see THIRD_PARTY_NOTICES): the 64-bit headset program built from fear-vr with Harry Potter's 12 patches (renamed `lhobvr-host.exe`, shown in SteamVR as "LEGO The Hobbit"), the game-side bridge, D3D9Ex sharing on the graphics card (`vr.d3d9ex`), the even game clock (`vr.even_frame_clock`), the game-settings code and the window and screen-mode handling. New for The Hobbit: `stereo_view` (only the game-camera view; the table-top view and the comfort parts of Harry Potter's view code come later), and the lens fields in the camera record (+0x340 vertical FOV, +0x348 height/width; Harry Potter had them at +0x40/+0x48).
+Found by reading a few hundred bytes of the running game's code after BuildView with `tools/disasm.py` (runtime only, at most 4 KB, nothing from the image written to disk; same rule as Harry Potter's D-005).
+Not ported: Harry Potter's stutter probe and sleep watch (they depend on its HUD panel), and its font reader (later stage).
+
+### D-012: What the mod changes in the game's settings while VR is on
+Date: 2026-12-20  Stage: 2
+In VR the mod sets, in the game's own `pcconfig.txt` before the game reads it: the picture size SteamVR recommends (16:9, 3936x2216 on the Steam Frame at supersampling 1.0, `vr.render_resolution`), the game's drawing thread off (`render.render_thread = off_in_vr`: with it on, the game builds cameras a frame ahead of the picture, so a picture could belong to the other eye), and motion blur, speed blur and depth of field off (they blend in the previous frame, which in VR is the other eye). Edge smoothing stays on. The game runs in a window at the headset size; the monitor's vsync is off (the headset sets the pace).
+The player's own values are kept in `lhobvr-game-settings.txt` and come back when a flag is turned off, the mod is off or in safe mode, or the mod is uninstalled (`tools/uninstall.ps1` now restores them). The first change also keeps an untouched copy, `pcconfig.txt.lhobvr-backup`. Test runs change only the test profile's own file.
+Cost: playing flat with the mod installed also uses these settings (a large window, no blur). Turning `features.vr_enabled` off puts everything back.

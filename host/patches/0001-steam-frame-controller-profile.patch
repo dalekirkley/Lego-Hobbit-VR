@@ -1,0 +1,296 @@
+diff --git a/src/common/protocol.h b/src/common/protocol.h
+index c019f74..b367cad 100644
+--- a/src/common/protocol.h
++++ b/src/common/protocol.h
+@@ -75,12 +75,25 @@ enum {
+   FEARVR_IB_RIGHT_PRIMARY  = 0x00000010u,
+   FEARVR_IB_RIGHT_SECONDARY = 0x00000020u,
+   FEARVR_IB_RIGHT_MENU     = 0x00000040u,
+-  FEARVR_IB_RIGHT_STICK    = 0x00000080u
++  FEARVR_IB_RIGHT_STICK    = 0x00000080u,
++  /* LEGO Hobbit VR addition: extra buttons of the Steam Frame controllers
++     (XR_VALVE_frame_controller_interaction), physical hands, never mirrored
++     by MirrorInputHandedness. */
++  FEARVR_IB_RIGHT_X        = 0x00000100u,
++  FEARVR_IB_RIGHT_Y        = 0x00000200u,
++  FEARVR_IB_LEFT_DPAD_UP   = 0x00000400u,
++  FEARVR_IB_LEFT_DPAD_DOWN = 0x00000800u,
++  FEARVR_IB_LEFT_DPAD_LEFT = 0x00001000u,
++  FEARVR_IB_LEFT_DPAD_RIGHT = 0x00002000u,
++  FEARVR_IB_LEFT_VIEW      = 0x00004000u,
++  FEARVR_IB_LEFT_BUMPER    = 0x00008000u,
++  FEARVR_IB_RIGHT_BUMPER   = 0x00010000u
+ };
+ 
+ enum {
+   FEARVR_IF_VALID   = 0x00000001u,
+-  FEARVR_IF_FOCUSED = 0x00000002u
++  FEARVR_IF_FOCUSED = 0x00000002u,
++  FEARVR_IF_FRAME_PROFILE = 0x00000004u /* LEGO Hobbit VR: Steam Frame profile active */
+ };
+ 
+ enum {
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+index bd03501..536096d 100644
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -415,6 +415,8 @@ public:
+                        const std::string& message) {
+                     logger_.Write(level, event, message);
+                 });
++            xrInput_->EnableFrameController(
++                frameControllerExtensionEnabled_);
+             xrInput_->Initialize(
+                 instance_, genericControllerExtensionEnabled_);
+ 
+@@ -496,6 +498,17 @@ private:
+             enabledExtensions.push_back(
+                 XR_KHR_GENERIC_CONTROLLER_EXTENSION_NAME);
+         }
++        // LEGO Hobbit VR: Steam Frame controllers' own profile (all buttons).
++        frameControllerExtensionEnabled_ =
++            std::find_if(
++                extensions.begin(), extensions.end(), [](const auto& p) {
++                    return std::string(p.extensionName) ==
++                           "XR_VALVE_frame_controller_interaction";
++                }) != extensions.end();
++        if (frameControllerExtensionEnabled_) {
++            enabledExtensions.push_back(
++                "XR_VALVE_frame_controller_interaction");
++        }
+         XrInstanceCreateInfo createInfo{XR_TYPE_INSTANCE_CREATE_INFO};
+         strncpy_s(createInfo.applicationInfo.applicationName, "F.E.A.R. VR",
+                   _TRUNCATE);
+@@ -528,6 +541,11 @@ private:
+                 ? "XR_KHR_generic_controller enabled."
+                 : "XR_KHR_generic_controller unavailable; hardware-specific "
+                   "profiles remain active.");
++        logger_.Write(
++            "INFO", "frame_controller_profile",
++            frameControllerExtensionEnabled_
++                ? "XR_VALVE_frame_controller_interaction enabled."
++                : "XR_VALVE_frame_controller_interaction unavailable.");
+     }
+ 
+     void CreateSystemAndDevice() {
+@@ -1823,6 +1841,7 @@ private:
+     std::unique_ptr<IpcBridge> ipcBridge_;
+     std::unique_ptr<XrInput> xrInput_;
+     bool genericControllerExtensionEnabled_{false};
++    bool frameControllerExtensionEnabled_{false};
+     std::vector<XrViewConfigurationView> viewConfiguration_;
+     std::vector<XrView> locatedViews_;
+     std::vector<XrCompositionLayerProjectionView> projectionViews_;
+diff --git a/src/host64/xr_input.cpp b/src/host64/xr_input.cpp
+index 877c461..0ab1f55 100644
+--- a/src/host64/xr_input.cpp
++++ b/src/host64/xr_input.cpp
+@@ -118,6 +118,24 @@ void XrInput::Initialize(
+                  FEARVR_HAND_COUNT, handPath_, gripPoseAction_);
+     CreateAction(XR_ACTION_TYPE_VIBRATION_OUTPUT, "haptic", "Haptic",
+                   FEARVR_HAND_COUNT, handPath_, hapticAction_);
++    if (frameControllerEnabled_) {
++        CreateAction(XR_ACTION_TYPE_BOOLEAN_INPUT, "face_x", "X Button",
++                     FEARVR_HAND_COUNT, handPath_, faceXAction_);
++        CreateAction(XR_ACTION_TYPE_BOOLEAN_INPUT, "face_y", "Y Button",
++                     FEARVR_HAND_COUNT, handPath_, faceYAction_);
++        CreateAction(XR_ACTION_TYPE_BOOLEAN_INPUT, "dpad_up", "D-pad Up",
++                     FEARVR_HAND_COUNT, handPath_, dpadUpAction_);
++        CreateAction(XR_ACTION_TYPE_BOOLEAN_INPUT, "dpad_down", "D-pad Down",
++                     FEARVR_HAND_COUNT, handPath_, dpadDownAction_);
++        CreateAction(XR_ACTION_TYPE_BOOLEAN_INPUT, "dpad_left", "D-pad Left",
++                     FEARVR_HAND_COUNT, handPath_, dpadLeftAction_);
++        CreateAction(XR_ACTION_TYPE_BOOLEAN_INPUT, "dpad_right", "D-pad Right",
++                     FEARVR_HAND_COUNT, handPath_, dpadRightAction_);
++        CreateAction(XR_ACTION_TYPE_BOOLEAN_INPUT, "view", "View",
++                     FEARVR_HAND_COUNT, handPath_, viewAction_);
++        CreateAction(XR_ACTION_TYPE_BOOLEAN_INPUT, "bumper", "Bumper",
++                     FEARVR_HAND_COUNT, handPath_, bumperAction_);
++    }
+ 
+     const auto path = [this](const char* text) {
+         XrPath value = XR_NULL_PATH;
+@@ -249,6 +267,47 @@ void XrInput::Initialize(
+                     simple.data(),
+                     static_cast<std::uint32_t>(simple.size()));
+ 
++    if (frameControllerEnabled_) {
++        // LEGO Hobbit VR: Steam Frame controllers, every button. Paths the
++        // runtime rejects are dropped one by one (logged), not the profile.
++        const char* const kFrameProfile =
++            "/interaction_profiles/valve/frame_controller";
++        xrStringToPath(instance_, kFrameProfile, &frameProfilePath_);
++        const std::array<XrActionSuggestedBinding, 26> frame{{
++            bind(moveAction_, path("/user/hand/left/input/thumbstick")),
++            bind(turnAction_, path("/user/hand/right/input/thumbstick")),
++            bind(triggerAction_, path("/user/hand/left/input/trigger/value")),
++            bind(triggerAction_, path("/user/hand/right/input/trigger/value")),
++            bind(squeezeAction_, path("/user/hand/left/input/squeeze/value")),
++            bind(squeezeAction_, path("/user/hand/right/input/squeeze/value")),
++            bind(primaryAction_, path("/user/hand/right/input/a/click")),
++            bind(secondaryAction_, path("/user/hand/right/input/b/click")),
++            bind(faceXAction_, path("/user/hand/right/input/x/click")),
++            bind(faceYAction_, path("/user/hand/right/input/y/click")),
++            bind(menuAction_, path("/user/hand/right/input/menu/click")),
++            bind(viewAction_, path("/user/hand/left/input/view/click")),
++            bind(dpadUpAction_, path("/user/hand/left/input/dpad_up/click")),
++            bind(dpadDownAction_, path("/user/hand/left/input/dpad_down/click")),
++            bind(dpadLeftAction_, path("/user/hand/left/input/dpad_left/click")),
++            bind(dpadRightAction_,
++                 path("/user/hand/left/input/dpad_right/click")),
++            bind(bumperAction_, path("/user/hand/left/input/bumper/click")),
++            bind(bumperAction_, path("/user/hand/right/input/bumper/click")),
++            bind(stickClickAction_,
++                 path("/user/hand/left/input/thumbstick/click")),
++            bind(stickClickAction_,
++                 path("/user/hand/right/input/thumbstick/click")),
++            bind(aimPoseAction_, path("/user/hand/left/input/aim/pose")),
++            bind(aimPoseAction_, path("/user/hand/right/input/aim/pose")),
++            bind(gripPoseAction_, path("/user/hand/left/input/grip/pose")),
++            bind(gripPoseAction_, path("/user/hand/right/input/grip/pose")),
++            bind(hapticAction_, path("/user/hand/left/output/haptic")),
++            bind(hapticAction_, path("/user/hand/right/output/haptic")),
++        }};
++        SuggestBindings(kFrameProfile, frame.data(),
++                        static_cast<std::uint32_t>(frame.size()), true);
++    }
++
+     if (genericControllerEnabled_) {
+         const std::array<XrActionSuggestedBinding, 18> generic{{
+             bind(moveAction_, path("/user/hand/left/input/thumbstick")),
+@@ -317,18 +376,41 @@ void XrInput::CreateAction(
+ 
+ void XrInput::SuggestBindings(
+     const char* profile, const XrActionSuggestedBinding* bindings,
+-    std::uint32_t bindingCount) noexcept {
++    std::uint32_t bindingCount, bool dropUnsupported) noexcept {
+     XrPath profilePath = XR_NULL_PATH;
+     XrResult result =
+         xrStringToPath(instance_, profile, &profilePath);
+-    if (XR_SUCCEEDED(result)) {
++    const auto suggest = [&](const XrActionSuggestedBinding* list,
++                             std::uint32_t count) {
+         XrInteractionProfileSuggestedBinding suggestion{
+             XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
+         suggestion.interactionProfile = profilePath;
+-        suggestion.countSuggestedBindings = bindingCount;
+-        suggestion.suggestedBindings = bindings;
+-        result = xrSuggestInteractionProfileBindings(
+-            instance_, &suggestion);
++        suggestion.countSuggestedBindings = count;
++        suggestion.suggestedBindings = list;
++        return xrSuggestInteractionProfileBindings(instance_, &suggestion);
++    };
++    if (XR_SUCCEEDED(result)) {
++        result = suggest(bindings, bindingCount);
++    }
++    if (XR_FAILED(result) && dropUnsupported && profilePath != XR_NULL_PATH) {
++        // LEGO Hobbit VR: test each binding alone, keep the accepted ones.
++        std::vector<XrActionSuggestedBinding> kept;
++        for (std::uint32_t i = 0; i < bindingCount; ++i) {
++            if (bindings[i].action == XR_NULL_HANDLE) {
++                continue;
++            }
++            if (XR_SUCCEEDED(suggest(&bindings[i], 1))) {
++                kept.push_back(bindings[i]);
++            } else {
++                log_("WARN", "input_binding_dropped",
++                     std::string(profile) + " " +
++                         PathText(instance_, bindings[i].binding));
++            }
++        }
++        result = kept.empty()
++                     ? XR_ERROR_PATH_UNSUPPORTED
++                     : suggest(kept.data(),
++                               static_cast<std::uint32_t>(kept.size()));
+     }
+     log_(XR_SUCCEEDED(result) ? "INFO" : "WARN",
+          XR_SUCCEEDED(result) ? "input_profile_bound"
+@@ -574,6 +656,11 @@ bool XrInput::Sync(
+     syncFailureLogged_ = false;
+     LogInteractionProfiles(session);
+     output.flags |= FEARVR_IF_FOCUSED;
++    if (frameProfilePath_ != XR_NULL_PATH &&
++        (lastInteractionProfile_[FEARVR_HAND_LEFT] == frameProfilePath_ ||
++         lastInteractionProfile_[FEARVR_HAND_RIGHT] == frameProfilePath_)) {
++        output.flags |= FEARVR_IF_FRAME_PROFILE;
++    }
+ 
+     if (ReadVector2(session, moveAction_,
+                     handPath_[FEARVR_HAND_LEFT],
+@@ -638,6 +725,31 @@ bool XrInput::Sync(
+                         : FEARVR_IB_RIGHT_STICK;
+             }
+         }
++        if (frameControllerEnabled_) {
++            const bool left = hand == FEARVR_HAND_LEFT;
++            const struct {
++                XrAction action;
++                std::uint32_t leftBit;
++                std::uint32_t rightBit;
++            } extras[] = {
++                {faceXAction_, 0, FEARVR_IB_RIGHT_X},
++                {faceYAction_, 0, FEARVR_IB_RIGHT_Y},
++                {dpadUpAction_, FEARVR_IB_LEFT_DPAD_UP, 0},
++                {dpadDownAction_, FEARVR_IB_LEFT_DPAD_DOWN, 0},
++                {dpadLeftAction_, FEARVR_IB_LEFT_DPAD_LEFT, 0},
++                {dpadRightAction_, FEARVR_IB_LEFT_DPAD_RIGHT, 0},
++                {viewAction_, FEARVR_IB_LEFT_VIEW, 0},
++                {bumperAction_, FEARVR_IB_LEFT_BUMPER, FEARVR_IB_RIGHT_BUMPER},
++            };
++            for (const auto& e : extras) {
++                const std::uint32_t bit = left ? e.leftBit : e.rightBit;
++                if (bit != 0 &&
++                    ReadBoolean(session, e.action, handPath_[hand], value) &&
++                    value) {
++                    output.buttons |= bit;
++                }
++            }
++        }
+         if (ReadPose(
+                 session, aimPoseAction_, handPath_[hand],
+                 aimSpace_[hand], baseSpace, predictedDisplayTime,
+diff --git a/src/host64/xr_input.h b/src/host64/xr_input.h
+index 61ac3ac..69bfd4b 100644
+--- a/src/host64/xr_input.h
++++ b/src/host64/xr_input.h
+@@ -24,6 +24,11 @@ public:
+ 
+     void Initialize(XrInstance instance,
+                     bool genericControllerEnabled);
++    // LEGO Hobbit VR: call before Initialize when the runtime offers
++    // XR_VALVE_frame_controller_interaction.
++    void EnableFrameController(bool enabled) noexcept {
++        frameControllerEnabled_ = enabled;
++    }
+     void Attach(XrSession session);
+     void MarkInteractionProfileChanged() noexcept;
+     void LogInteractionProfiles(XrSession session) noexcept;
+@@ -44,7 +49,8 @@ private:
+                       XrAction& action);
+     void SuggestBindings(const char* profile,
+                          const XrActionSuggestedBinding* bindings,
+-                         std::uint32_t bindingCount) noexcept;
++                         std::uint32_t bindingCount,
++                         bool dropUnsupported = false) noexcept;
+     bool ReadVector2(XrSession session, XrAction action,
+                      XrPath hand, float& x, float& y) noexcept;
+     bool ReadFloat(XrSession session, XrAction action,
+@@ -72,6 +78,17 @@ private:
+     XrAction aimPoseAction_{XR_NULL_HANDLE};
+     XrAction gripPoseAction_{XR_NULL_HANDLE};
+     XrAction hapticAction_{XR_NULL_HANDLE};
++    // LEGO Hobbit VR: Steam Frame controller extras
++    XrAction faceXAction_{XR_NULL_HANDLE};
++    XrAction faceYAction_{XR_NULL_HANDLE};
++    XrAction dpadUpAction_{XR_NULL_HANDLE};
++    XrAction dpadDownAction_{XR_NULL_HANDLE};
++    XrAction dpadLeftAction_{XR_NULL_HANDLE};
++    XrAction dpadRightAction_{XR_NULL_HANDLE};
++    XrAction viewAction_{XR_NULL_HANDLE};
++    XrAction bumperAction_{XR_NULL_HANDLE};
++    bool frameControllerEnabled_{false};
++    XrPath frameProfilePath_{XR_NULL_PATH};
+     XrSpace aimSpace_[FEARVR_HAND_COUNT]{
+         XR_NULL_HANDLE, XR_NULL_HANDLE};
+     XrSpace gripSpace_[FEARVR_HAND_COUNT]{

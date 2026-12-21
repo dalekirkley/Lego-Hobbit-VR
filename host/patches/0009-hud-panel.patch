@@ -1,0 +1,271 @@
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+index 3121a18..c069b91 100644
+--- a/src/host64/openxr_host.cpp	
++++ b/src/host64/openxr_host.cpp
+@@ -889,7 +889,7 @@ private:
+             }
+         }
+         swapchains_.clear();
+-        for (Swapchain* overlay : {&overlayBlack_, &overlayText_}) {
++        for (Swapchain* overlay : {&overlayBlack_, &overlayText_, &overlayHud_}) {
+             if (overlay->handle != XR_NULL_HANDLE) xrDestroySwapchain(overlay->handle);
+             *overlay = Swapchain{};
+         }
+@@ -1067,7 +1067,8 @@ private:
+         inputMaxMicroseconds_ =
+             (std::max)(inputMaxMicroseconds_, MicrosecondsSince(inputStart));
+ 
+-        const XrCompositionLayerBaseHeader* layers[3]{};
++        const XrCompositionLayerBaseHeader* layers[4]{};
++        XrCompositionLayerQuad hudQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+         XrCompositionLayerQuad awayQuads[2]{{XR_TYPE_COMPOSITION_LAYER_QUAD}, {XR_TYPE_COMPOSITION_LAYER_QUAD}};
+         std::uint32_t layerCount = 0;
+         XrCompositionLayerProjection layer{
+@@ -1445,7 +1446,8 @@ private:
+                     }
+                 }
+                 layerCount = 1;
+-                layerCount += SubmitAwayLayers(awayQuads, layers + 1);
++                layerCount += SubmitHudLayer(hudQuad, layers + layerCount);  // under the play-area fade
++                layerCount += SubmitAwayLayers(awayQuads, layers + layerCount);
+                 // Ein Frame gilt als wiederverwendet, wenn seit der letzten
+                 // Einreichung kein neues Spielbild importiert wurde. Das
+                 // passiert regulÃ¤r, sobald die XR-Displayrate Ã¼ber der
+@@ -1816,6 +1818,137 @@ private:
+         return 2;
+     }
+ 
++    // LEGO Hobbit VR (patch 0009) -------------------------------------------------
++    // The mod draws the game's 2D HUD into a shared picture (left-eye frames,
++    // headset view only) and names it in "Local\LegoHPVR_HUD". It is shown as
++    // a quad in the room that follows your gaze: small looks (20 degrees
++    // sideways, 15 up/down) leave it still, bigger ones bring it along smoothly.
++    bool PlaceHud(XrPosef& pose, float dist, float drop) {
++        if (locatedViews_.size() < 2) return false;
++        const XrPosef& l = locatedViews_[0].pose;
++        const XrPosef& r = locatedViews_[1].pose;
++        const XrVector3f head{(l.position.x + r.position.x) * 0.5F, (l.position.y + r.position.y) * 0.5F,
++                              (l.position.z + r.position.z) * 0.5F};
++        const XrQuaternionf& q = l.orientation;
++        const float fx = -(2.0F * (q.x * q.z + q.w * q.y));
++        const float fy = -(2.0F * (q.y * q.z - q.w * q.x));
++        const float fz = -(1.0F - 2.0F * (q.x * q.x + q.y * q.y));
++        const float flat = std::sqrt(fx * fx + fz * fz);
++        const float headPitch = std::atan2(fy, flat);
++        const auto now = std::chrono::steady_clock::now();
++        float dt = std::chrono::duration<float>(now - hudLast_).count();
++        hudLast_ = now;
++        if (!hudPlaced_) {
++            if (flat < 1e-2F) return false;  // looking straight up/down: wait
++            hudYaw_ = std::atan2(-fx, -fz);
++            hudPitch_ = headPitch;
++            hudHead_ = head;
++            hudPlaced_ = true;
++            dt = 0.0F;
++        }
++        dt = (std::min)(dt, 0.1F);
++        const float k = (std::min)(1.0F, 4.0F * dt);
++        if (flat > 1e-2F) {
++            float diff = std::atan2(-fx, -fz) - hudYaw_;
++            while (diff > 3.14159265F) diff -= 6.2831853F;
++            while (diff < -3.14159265F) diff += 6.2831853F;
++            constexpr float kYawDeadZone = 0.35F;  // ~20 degrees
++            if (std::fabs(diff) > kYawDeadZone) hudYaw_ += (diff - std::copysign(kYawDeadZone, diff)) * k;
++        }
++        const float pdiff = headPitch - hudPitch_;
++        constexpr float kPitchDeadZone = 0.26F;  // ~15 degrees
++        if (std::fabs(pdiff) > kPitchDeadZone) hudPitch_ += (pdiff - std::copysign(kPitchDeadZone, pdiff)) * k;
++        hudPitch_ = (std::max)(-1.05F, (std::min)(0.5F, hudPitch_));  // -60 .. +30 degrees
++        hudHead_.x += (head.x - hudHead_.x) * k;
++        hudHead_.y += (head.y - hudHead_.y) * k;
++        hudHead_.z += (head.z - hudHead_.z) * k;
++        const float cp = std::cos(hudPitch_), sp = std::sin(hudPitch_);
++        const float cy = std::cos(hudYaw_), sy = std::sin(hudYaw_);
++        pose.position = {hudHead_.x - sy * cp * dist, hudHead_.y + sp * dist - drop, hudHead_.z - cy * cp * dist};
++        const float hy = hudYaw_ * 0.5F, hp = hudPitch_ * 0.5F;  // yaw about Y, then pitch about X
++        pose.orientation = {std::cos(hy) * std::sin(hp), std::sin(hy) * std::cos(hp), -std::sin(hy) * std::sin(hp),
++                            std::cos(hy) * std::cos(hp)};
++        return true;
++    }
++
++    std::uint32_t SubmitHudLayer(XrCompositionLayerQuad& quad, const XrCompositionLayerBaseHeader** out) {
++        const auto now = std::chrono::steady_clock::now();
++        if (!hud_) {
++            if (now - hudLastOpen_ < std::chrono::seconds(1)) return 0;
++            hudLastOpen_ = now;
++            hudMap_ = OpenFileMappingW(FILE_MAP_READ, FALSE, L"Local\\LegoHPVR_HUD");
++            if (!hudMap_) return 0;
++            hud_ = static_cast<const HudShare*>(MapViewOfFile(hudMap_, FILE_MAP_READ, 0, 0, sizeof(HudShare)));
++            if (!hud_) {
++                CloseHandle(hudMap_);
++                hudMap_ = nullptr;
++                return 0;
++            }
++            logger_.Write("INFO", "lhobvr_hud", "found the mod's HUD picture");
++        }
++        if (hud_->magic != 0x4455484C || hud_->version != 1 || hud_->width == 0 || hud_->height == 0) return 0;
++        const LONG64 generation = hud_->generation;
++        const LONG published = hud_->published;
++        if (generation != hudGeneration_) hudLastNew_ = now;
++        const bool fresh = now - hudLastNew_ < std::chrono::milliseconds(300);  // the game still sends it
++        if (!(hud_->visible && fresh && published >= 0 && published < 2)) {
++            if (now - hudLastSeen_ > std::chrono::seconds(2)) hudPlaced_ = false;  // next time: where you look
++            return 0;
++        }
++        hudLastSeen_ = now;
++        if (overlayHud_.handle == XR_NULL_HANDLE &&
++            !CreateOverlay(overlayHud_, static_cast<std::int32_t>(hud_->width), static_cast<std::int32_t>(hud_->height)))
++            return 0;
++        if (generation != hudGeneration_) {
++            hudGeneration_ = generation;
++            const std::uint64_t handle = hud_->handle[published];
++            if (handle != hudHandle_[published] || !hudView_[published]) {
++                hudView_[published].Reset();
++                hudHandle_[published] = handle;
++                ComPtr<ID3D11Texture2D> texture;
++                if (SUCCEEDED(device_->OpenSharedResource(reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(handle)),
++                                                          IID_PPV_ARGS(texture.GetAddressOf())))) {
++                    D3D11_SHADER_RESOURCE_VIEW_DESC desc{};
++                    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
++                    desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
++                    desc.Texture2D.MipLevels = 1;
++                    device_->CreateShaderResourceView(texture.Get(), &desc, hudView_[published].GetAddressOf());
++                }
++                if (!hudView_[published])
++                    logger_.Write("WARN", "lhobvr_hud", "could not open the HUD picture " + std::to_string(published));
++            }
++            if (hudView_[published]) {
++                const bool srgb = swapchainFormat_ == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
++                                  swapchainFormat_ == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
++                DrawOverlay(overlayHud_, [&](ID3D11RenderTargetView* rtv) {
++                    textureRenderer_.DrawHud(deviceContext_.Get(), rtv, hudView_[published].Get(),
++                                             static_cast<float>(overlayHud_.width), static_cast<float>(overlayHud_.height),
++                                             srgb);
++                });
++            }
++        }
++        if (!hudView_[published]) return 0;
++        const float dist = (std::max)(0.3F, hud_->distance > 0.0F ? hud_->distance : 1.4F);
++        const float width = (std::max)(0.2F, hud_->panelWidth > 0.0F ? hud_->panelWidth : 1.3F);
++        XrPosef placed{};
++        if (!PlaceHud(placed, dist, hud_->drop)) return 0;
++        quad.type = XR_TYPE_COMPOSITION_LAYER_QUAD;
++        quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
++        quad.space = appSpace_;
++        quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
++        quad.subImage.swapchain = overlayHud_.handle;
++        quad.subImage.imageRect = {{0, 0}, {overlayHud_.width, overlayHud_.height}};
++        quad.pose = placed;
++        quad.size = {width, width * static_cast<float>(overlayHud_.height) / static_cast<float>(overlayHud_.width)};
++        if (!hudLogged_) {
++            hudLogged_ = true;
++            logger_.Write("INFO", "lhobvr_hud", "HUD panel shown: " + std::to_string(width) + " m wide, " +
++                                                   std::to_string(dist) + " m away");
++        }
++        *out = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad);
++        return 1;
++    }
++
+     bool CreateOverlay(Swapchain& chain, std::int32_t width, std::int32_t height) {
+         XrSwapchainCreateInfo createInfo{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+         createInfo.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
+@@ -2064,6 +2197,27 @@ private:
+     XrSpace viewSpace_{XR_NULL_HANDLE};  // LEGO Hobbit VR: headset-fixed layers
+     Swapchain overlayBlack_;
+     Swapchain overlayText_;
++    // LEGO Hobbit VR (patch 0009): the game's HUD on a panel that follows your gaze
++    struct HudShare {  // same layout as the mod's src/render/hud_panel.cpp
++        std::uint32_t magic, version;
++        std::uint64_t handle[2];
++        std::uint32_t width, height;
++        volatile LONG published, visible;
++        volatile LONG64 generation;
++        float distance, panelWidth, drop;
++        std::uint32_t reserved[8];
++    };
++    Swapchain overlayHud_;
++    HANDLE hudMap_{nullptr};
++    const HudShare* hud_{nullptr};
++    std::chrono::steady_clock::time_point hudLastOpen_{}, hudLastNew_{}, hudLastSeen_{};
++    LONG64 hudGeneration_{-1};
++    std::uint64_t hudHandle_[2]{};
++    ComPtr<ID3D11ShaderResourceView> hudView_[2];
++    bool hudPlaced_{false}, hudLogged_{false};
++    float hudYaw_{0.0F}, hudPitch_{0.0F};
++    XrVector3f hudHead_{};
++    std::chrono::steady_clock::time_point hudLast_{};
+     float awayFrame_{0.0F};
+     float liveSs_{1.0F};
+     bool msgPlaced_{false};
+diff --git a/src/host64/texture_renderer.cpp b/src/host64/texture_renderer.cpp
+index bba44bc..92524ae 100644
+--- a/src/host64/texture_renderer.cpp	
++++ b/src/host64/texture_renderer.cpp
+@@ -125,6 +125,18 @@ float4 PsMessage(VertexOutput input) : SV_Target {
+     float3 text = lerp(float3(0.02, 0.04, 0.10), float3(0.55, 0.85, 1.0), a.r / max(max(a.r, a.g), 0.001));
+     return float4(text * k, k);
+ }
++
++// LEGO Hobbit VR (patch 0009): the game's HUD picture (premultiplied in the
++// game's own gamma space) for a quad layer. fadeParams.w = 1: the layer is
++// sRGB, so turn the colours to linear light first; the alpha is kept.
++float4 PsHud(VertexOutput input) : SV_Target {
++    float4 c = sourceTexture.Sample(sourceSampler, input.uv);
++    if (fadeParams.w < 0.5) return c;
++    float a = c.a;
++    float3 g = a > 0.0001 ? saturate(c.rgb / a) : float3(0, 0, 0);
++    float3 lin = g <= 0.04045 ? g / 12.92 : pow((g + 0.055) / 1.055, 2.4);
++    return float4(lin * a, a);
++}
+ )";
+ 
+ } // namespace
+@@ -170,9 +182,26 @@ void TextureRenderer::Initialize(ID3D11Device* device) {
+                                  fadeBuffer_.ReleaseAndGetAddressOf()),
+             "CreateBuffer(fade)");
+ 
++    const ComPtr<ID3DBlob> hud = CompileShader(kShader, "PsHud", "ps_4_0");
++    CheckHr(device->CreatePixelShader(hud->GetBufferPointer(), hud->GetBufferSize(), nullptr,
++                                      hudShader_.ReleaseAndGetAddressOf()),
++            "CreatePixelShader(hud)");
++
+     CreateMessageTexture(device);
+ }
+ 
++void TextureRenderer::DrawHud(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
++                              ID3D11ShaderResourceView* source, float width, float height, bool linearize) {
++    EyeFade f{};
++    f.on = linearize ? 1.0F : 0.0F;  // read by PsHud as fadeParams.w
++    fade_ = f;
++    D3D11_VIEWPORT viewport{0.0F, 0.0F, width, height, 0.0F, 1.0F};
++    const ComPtr<ID3D11PixelShader> eyeShader = pixelShader_;
++    pixelShader_ = hudShader_;
++    DrawViewport(context, target, source, viewport);
++    pixelShader_ = eyeShader;
++}
++
+ void TextureRenderer::DrawMessage(ID3D11DeviceContext* context, ID3D11RenderTargetView* target, float width,
+                                   float height, float away) {
+     const float clear[4] = {0.0F, 0.0F, 0.0F, 0.0F};
+diff --git a/src/host64/texture_renderer.h b/src/host64/texture_renderer.h
+index e4e9fe2..372443e 100644
+--- a/src/host64/texture_renderer.h	
++++ b/src/host64/texture_renderer.h
+@@ -27,6 +27,9 @@ public:
+               float height);
+     // LEGO Hobbit VR: the "Return To Play Area" picture, premultiplied, faded by `away`.
+     void DrawMessage(ID3D11DeviceContext* context, ID3D11RenderTargetView* target, float width, float height, float away);
++    // LEGO Hobbit VR (patch 0009): the game's HUD picture, straight copy (linearize: for an sRGB target).
++    void DrawHud(ID3D11DeviceContext* context, ID3D11RenderTargetView* target, ID3D11ShaderResourceView* source,
++                 float width, float height, bool linearize);
+     void DrawAspectFit(ID3D11DeviceContext* context,
+                        ID3D11RenderTargetView* renderTarget,
+                        ID3D11ShaderResourceView* source, float targetWidth,
+@@ -42,6 +45,7 @@ private:
+     Microsoft::WRL::ComPtr<ID3D11VertexShader> vertexShader_;
+     Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_;
+     Microsoft::WRL::ComPtr<ID3D11PixelShader> messageShader_;
++    Microsoft::WRL::ComPtr<ID3D11PixelShader> hudShader_;
+     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
+     Microsoft::WRL::ComPtr<ID3D11Buffer> fadeBuffer_;
+     void CreateMessageTexture(ID3D11Device* device);

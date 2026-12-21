@@ -1,0 +1,23 @@
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1471,7 +1471,9 @@
+                     quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+                     quad.subImage = projectionViews_[
+                         FEARVR_EYE_LEFT].subImage;
+-                    quad.size = {2.4F, 1.8F};
++                    // LEGO Hobbit VR: the game's picture is 16:9 (cutscenes,
++                    // menus); show it at that shape, same width as before.
++                    quad.size = {2.4F, 1.35F};
+                     layers[0] =
+                         reinterpret_cast<
+                             const XrCompositionLayerBaseHeader*>(
+@@ -1480,7 +1482,7 @@
+                         logger_.Write(
+                             "INFO", "mono_quad_layer",
+                             "Flat game/menu image is shown as a "
+-                            "2.4x1.8m world-locked panel at 2m.");
++                            "2.4x1.35m (16:9) world-locked panel at 2m.");
+                         monoQuadLogged_ = true;
+                     }
+                 }

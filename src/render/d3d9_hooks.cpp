@@ -19,7 +19,9 @@
 #include "core/config.h"
 #include "core/entry.h"
 #include "core/status.h"
+#include "core/game_settings.h"
 #include "core/system_d3d9.h"
+#include "core/time_scale.h"
 #include "diagnostics/crash_log.h"
 #include "diagnostics/frame_grab.h"
 #include "diagnostics/frame_stats.h"
@@ -27,7 +29,10 @@
 #include "diagnostics/log.h"
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
+#include "render/ex_pools.h"
+#include "render/stereo_view.h"
 #include "render/viewports.h"
+#include "vr/xr_bridge.h"
 
 namespace {
 
@@ -36,6 +41,13 @@ constexpr int kD3D9_CreateDevice = 16;
 constexpr int kDevice_Reset = 16;
 constexpr int kDevice_Present = 17;
 constexpr int kDevice_SetViewport = 47;
+constexpr int kDevice_TestCooperativeLevel = 3;
+constexpr int kD3D9_GetAdapterModeCount = 6, kD3D9_EnumAdapterModes = 7, kD3D9_GetAdapterDisplayMode = 8;
+
+bool g_d3dIsEx = false;        // vr.d3d9ex: the game got an IDirect3D9Ex object
+bool g_deviceIsEx = false;     // ...and its device was made with CreateDeviceEx
+D3DPRESENT_PARAMETERS g_pp{};  // the mode the device is in now
+bool g_havePP = false;
 
 using CreateDevice_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD,
                                                    D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
@@ -144,9 +156,39 @@ void LogPresentParams(const char* what, const D3DPRESENT_PARAMETERS* pp) {
 // when its own setting says on, and switches it on and off later. Off, it draws
 // about 72 pictures a second on a 60 Hz screen: uneven motion. "on" keeps one
 // picture per screen refresh. render.no_vsync wins (speed tests, VR).
+// VR (Stage 2, inside the game): the headset sets the pace - one eye per game
+// frame, 72 Hz -> 144 game frames a second - so the monitor's vsync is off.
+// The picture is the headset's size (game_settings), which no monitor mode
+// has, so the game runs in a window; the mode hooks below offer that size.
+bool VrOn() {
+    return lhobvr::live_config::Get()->GetBool("features.vr_enabled") && lhobvr::game_settings::InGame();
+}
+
 void ApplyOverrides(D3DPRESENT_PARAMETERS* pp) {
     if (!pp) return;
     const auto cfg = lhobvr::live_config::Get();
+    if (VrOn()) {
+        if (pp->PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE) {
+            LOG_I("VR: monitor vsync off (interval 0x%X -> immediate); the headset sets the pace", pp->PresentationInterval);
+            pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+        }
+        unsigned vw = 0, vh = 0;
+        if (lhobvr::game_settings::VrPictureSize(vw, vh)) {
+            if (!pp->Windowed) LOG_I("VR: device switched to a window (headset picture %ux%u is not a monitor size)", vw, vh);
+            pp->Windowed = TRUE;
+            pp->FullScreen_RefreshRateInHz = 0;
+            if (pp->BackBufferWidth != vw || pp->BackBufferHeight != vh)
+                LOG_W("VR: the game asked for %ux%u, the headset size is %ux%u - using the game's", pp->BackBufferWidth,
+                      pp->BackBufferHeight, vw, vh);
+            return;
+        }
+        if (cfg->GetBool("render.force_windowed") && !pp->Windowed) {
+            pp->Windowed = TRUE;
+            pp->FullScreen_RefreshRateInHz = 0;
+            LOG_I("render.force_windowed: device switched to a window");
+        }
+        return;
+    }
     if (cfg->GetBool("render.no_vsync")) {
         if (pp->PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE) return;
         LOG_I("render.no_vsync: interval 0x%X -> immediate", pp->PresentationInterval);
@@ -183,11 +225,32 @@ void DrawMarker(IDirect3DDevice9* dev) {
     }
 }
 
+// vr.d3d9ex (Harry Potter BUG-010): an Ex device's Present can return success
+// codes a classic device never does - S_PRESENT_OCCLUDED (window covered, e.g.
+// by the SteamVR dashboard) and S_PRESENT_MODE_CHANGED. A 2012 game may take
+// anything but D3D_OK as "device lost", so it sees D3D_OK, as it would have.
+HRESULT ShieldPresentResult(HRESULT hr) {
+    if (!g_deviceIsEx || hr == D3D_OK) return hr;
+    static LONG seen = 0;
+    const LONG n = InterlockedIncrement(&seen);
+    const bool shield = hr == S_PRESENT_OCCLUDED || hr == S_PRESENT_MODE_CHANGED;
+    if (n <= 20 || n % 1000 == 0)
+        LOG_W("Present returned 0x%08lX (%s, %ld so far)%s", hr,
+              hr == S_PRESENT_OCCLUDED ? "window covered" : hr == S_PRESENT_MODE_CHANGED ? "display mode changed" : "other",
+              n, shield ? " - game told D3D_OK" : "");
+    return shield ? D3D_OK : hr;
+}
+
+using TestCoop_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*);
+TestCoop_t g_realTestCoop = nullptr;
+HRESULT STDMETHODCALLTYPE HookTestCoop(IDirect3DDevice9* dev) { return ShieldPresentResult(g_realTestCoop(dev)); }
+
 HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd,
                                       const RGNDATA* dirty) {
     LARGE_INTEGER modStart, modEnd, qpf;
     QueryPerformanceCounter(&modStart);
     lhobvr::frame_stats::BeforePresent(dev);
+    lhobvr::ex_pools::OnPresent();  // textures filled since the last frame (render.texture_staging)
     const uint32_t frame = ++g_frames;
     if (frame == 1) {
         g_firstFrameTick = GetTickCount();
@@ -209,23 +272,42 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         lhobvr::mem_scan::DrawPointMarker(dev);  // shows in frame grabs on purpose
     }
     lhobvr::frame_grab::OnPresent(dev);  // before the marker: a clean picture of the game
+    lhobvr::xr_bridge::OnPresent(dev);   // this frame's picture -> the headset (before the marker)
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     lhobvr::frame_grab::OnPresent(dev, true);
     lhobvr::xinput_hook::OnPresent();
     lhobvr::camera_hook::OnPresent();
+    lhobvr::stereo_view::OnPresent();    // after the bridge: the camera for the next frame's eye
+    lhobvr::time_scale::OnPresent();
+    {   // the eye a frame is drawn for is set here, on the Present thread; the
+        // cameras must be built on the same thread (render thread off), or a
+        // picture could belong to the other eye
+        static DWORD s_warned = 0;
+        const DWORD camThread = lhobvr::camera_hook::CameraThread();
+        if (lhobvr::stereo_view::Active() && camThread && camThread != GetCurrentThreadId() &&
+            GetTickCount() - s_warned > 10000) {
+            s_warned = GetTickCount();
+            LOG_W("ASSERT: cameras are built on thread %lu but pictures are presented on thread %lu - the eyes may be "
+                  "mixed up (is the game's drawing thread on? render.render_thread)", camThread, GetCurrentThreadId());
+        }
+    }
 
     if (!g_smokeLogged && GetTickCount() - g_firstFrameTick > 10000) {
         g_smokeLogged = true;
-        LOG_I("SMOKE: proxy=ok mode=ACTIVE device_hooked=%u frames=%u markers=%u flags=loaded "
-              "xr_runtime=n/a(stage2) controllers=n/a(stage3) assertions=none",
-              g_deviceHooked.load(), frame, g_markers.load());
+        LOG_I("SMOKE: proxy=ok mode=ACTIVE device_hooked=%u frames=%u markers=%u flags=loaded d3d9ex=%s "
+              "xr_bridge=%s eye_cameras/frame=%u camera_thread=%s controllers=n/a(stage3)",
+              g_deviceHooked.load(), frame, g_markers.load(), g_deviceIsEx ? "yes" : "no",
+              lhobvr::xr_bridge::StatusText(), lhobvr::camera_hook::EyeCamerasLastFrame(),
+              lhobvr::camera_hook::CameraThread() == 0 ? "none-yet"
+              : lhobvr::camera_hook::CameraThread() == GetCurrentThreadId() ? "same-as-present" : "OTHER");
     }
     QueryPerformanceCounter(&modEnd);
     QueryPerformanceFrequency(&qpf);
     lhobvr::frame_stats::AddModMs((modEnd.QuadPart - modStart.QuadPart) * 1000.0 / qpf.QuadPart);
     const HRESULT hr = g_realPresent(dev, src, dst, wnd, dirty);
+    lhobvr::time_scale::FrameBoundary(cfg->GetBool("vr.even_frame_clock") && lhobvr::xr_bridge::HeadsetPaced());
     lhobvr::frame_stats::AfterPresent(dev);
-    return hr;
+    return ShieldPresentResult(hr);
 }
 
 HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS* pp) {
@@ -233,8 +315,85 @@ HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS
     LogPresentParams("Reset", pp);
     lhobvr::frame_stats::OnDeviceLost();
     ApplyOverrides(pp);
+    if (g_deviceIsEx && pp && g_havePP && pp->BackBufferWidth == g_pp.BackBufferWidth &&
+        pp->BackBufferHeight == g_pp.BackBufferHeight && pp->Windowed == g_pp.Windowed &&
+        pp->BackBufferFormat == g_pp.BackBufferFormat && pp->BackBufferCount == g_pp.BackBufferCount &&
+        pp->MultiSampleType == g_pp.MultiSampleType) {
+        // vr.d3d9ex: an Ex device is never lost, and nothing changes - a real
+        // Reset would only fail because of the managed-texture stand-ins
+        LOG_I("Reset skipped (D3D9Ex device, same mode)");
+        return D3D_OK;
+    }
+    lhobvr::xr_bridge::OnPreReset();
     const HRESULT hr = g_realReset(dev, pp);
-    LOG_I("Reset -> 0x%08lX", hr);
+    LOG_I("Reset -> 0x%08lX%s", hr, (FAILED(hr) && g_deviceIsEx) ? " (D3D9Ex: a mode change needs every DEFAULT resource released)" : "");
+    if (SUCCEEDED(hr) && pp) g_pp = *pp, g_havePP = true;
+    return hr;
+}
+
+// The game only accepts a picture size from the adapter's mode list. In VR the
+// headset's size is added to that list (as the last mode of every format and
+// refresh rate), so the game takes it from pcconfig.txt like any screen size;
+// and it caps its size at the desktop's, so the "desktop" is reported at least
+// that big (it runs in a window anyway).
+using GetModeCount_t = UINT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DFORMAT);
+using EnumModes_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DFORMAT, UINT, D3DDISPLAYMODE*);
+using GetDisplayMode_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DDISPLAYMODE*);
+GetModeCount_t g_realGetModeCount = nullptr;
+EnumModes_t g_realEnumModes = nullptr;
+GetDisplayMode_t g_realGetDisplayMode = nullptr;
+
+bool ExtraMode(unsigned& w, unsigned& h) { return VrOn() && lhobvr::game_settings::VrPictureSize(w, h); }
+
+UINT ExtraRates(IDirect3D9* d3d, UINT adapter, D3DFORMAT fmt, UINT n, UINT* rates, UINT maxRates) {
+    UINT count = 0;
+    for (UINT i = 0; i < n; ++i) {
+        D3DDISPLAYMODE m{};
+        if (FAILED(g_realEnumModes(d3d, adapter, fmt, i, &m))) continue;
+        bool seen = false;
+        for (UINT k = 0; k < count; ++k) seen |= rates[k] == m.RefreshRate;
+        if (!seen && count < maxRates) rates[count++] = m.RefreshRate;
+    }
+    return count;
+}
+
+UINT STDMETHODCALLTYPE HookGetModeCount(IDirect3D9* d3d, UINT adapter, D3DFORMAT fmt) {
+    const UINT n = g_realGetModeCount(d3d, adapter, fmt);
+    unsigned w = 0, h = 0;
+    UINT rates[16];
+    const UINT extra = n && ExtraMode(w, h) ? ExtraRates(d3d, adapter, fmt, n, rates, 16) : 0;
+    static int logged = 0;
+    if (extra && logged < 2) {
+        ++logged;
+        LOG_I("GetAdapterModeCount(adapter %u, format %d) = %u + %u headset-size modes", adapter, fmt, n, extra);
+    }
+    return n + extra;
+}
+
+HRESULT STDMETHODCALLTYPE HookEnumModes(IDirect3D9* d3d, UINT adapter, D3DFORMAT fmt, UINT index, D3DDISPLAYMODE* mode) {
+    unsigned w = 0, h = 0;
+    const UINT n = g_realGetModeCount(d3d, adapter, fmt);
+    if (n && index >= n && mode && ExtraMode(w, h)) {
+        UINT rates[16];
+        const UINT extra = ExtraRates(d3d, adapter, fmt, n, rates, 16);
+        if (index - n >= extra) return D3DERR_INVALIDCALL;
+        mode->Width = w, mode->Height = h, mode->RefreshRate = rates[index - n], mode->Format = fmt;
+        return D3D_OK;
+    }
+    return g_realEnumModes(d3d, adapter, fmt, index, mode);
+}
+
+HRESULT STDMETHODCALLTYPE HookGetDisplayMode(IDirect3D9* d3d, UINT adapter, D3DDISPLAYMODE* mode) {
+    const HRESULT hr = g_realGetDisplayMode(d3d, adapter, mode);
+    unsigned w = 0, h = 0;
+    if (SUCCEEDED(hr) && mode && adapter == 0 && ExtraMode(w, h) && (mode->Width < w || mode->Height < h)) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            LOG_I("GetAdapterDisplayMode: desktop %ux%u reported as %ux%u (headset size)", mode->Width, mode->Height, w, h);
+        }
+        mode->Width = w, mode->Height = h;
+    }
     return hr;
 }
 
@@ -244,8 +403,34 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
     ApplyOverrides(pp);
     LOG_I("CreateDevice: adapter=%u type=%d flags=0x%08lX%s", adapter, type, flags,
           (flags & D3DCREATE_PUREDEVICE) ? " (PURE device)" : "");
-    const HRESULT hr = g_realCreateDevice(d3d, adapter, type, focus, flags, pp, out);
-    LOG_I("CreateDevice -> 0x%08lX device=%p", hr, (SUCCEEDED(hr) && out) ? *out : nullptr);
+    HRESULT hr = E_FAIL;
+    bool ex = false;
+    static bool inEx = false;  // CreateDeviceEx might come back through CreateDevice
+    if (g_d3dIsEx && pp && out && !inEx) {
+        // vr.d3d9ex: the same device, created as D3D9Ex so eye pictures can be shared on the graphics card
+        D3DDISPLAYMODEEX mode{sizeof(mode), pp->BackBufferWidth, pp->BackBufferHeight, pp->FullScreen_RefreshRateInHz,
+                              pp->BackBufferFormat, D3DSCANLINEORDERING_PROGRESSIVE};
+        IDirect3DDevice9Ex* devEx = nullptr;
+        inEx = true;
+        hr = static_cast<IDirect3D9Ex*>(d3d)->CreateDeviceEx(adapter, type, focus, flags, pp, pp->Windowed ? nullptr : &mode, &devEx);
+        inEx = false;
+        LOG_I("CreateDeviceEx -> 0x%08lX device=%p", hr, SUCCEEDED(hr) ? devEx : nullptr);
+        if (SUCCEEDED(hr)) *out = devEx, ex = true;
+    }
+    if (!ex) {
+        hr = g_realCreateDevice(d3d, adapter, type, focus, flags, pp, out);
+        LOG_I("CreateDevice -> 0x%08lX device=%p", hr, (SUCCEEDED(hr) && out) ? *out : nullptr);
+    }
+    if (ex && !lhobvr::ex_pools::Install(*out)) {
+        // without stand-ins the game's managed textures would fail: use a classic device
+        (*out)->Release();
+        *out = nullptr;
+        ex = false;
+        LOG_E("vr.d3d9ex: falling back to a classic D3D9 device");
+        hr = g_realCreateDevice(d3d, adapter, type, focus, flags, pp, out);
+    }
+    g_deviceIsEx = ex;
+    if (SUCCEEDED(hr) && pp) g_pp = *pp, g_havePP = true;
     if (SUCCEEDED(hr) && out && *out && !g_realPresent) {
         bool ok = Hook(VtableSlot(*out, kDevice_Present), reinterpret_cast<void*>(&HookPresent),
                        reinterpret_cast<void**>(&g_realPresent), "IDirect3DDevice9::Present");
@@ -253,9 +438,14 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
                    reinterpret_cast<void**>(&g_realSetViewport), "IDirect3DDevice9::SetViewport");
         ok &= Hook(VtableSlot(*out, kDevice_Reset), reinterpret_cast<void*>(&HookReset),
                    reinterpret_cast<void**>(&g_realReset), "IDirect3DDevice9::Reset");
+        if (g_deviceIsEx)
+            Hook(VtableSlot(*out, kDevice_TestCooperativeLevel), reinterpret_cast<void*>(&HookTestCoop),
+                 reinterpret_cast<void**>(&g_realTestCoop), "IDirect3DDevice9::TestCooperativeLevel");
         g_deviceHooked = ok ? 1 : 0;
         lhobvr::xinput_hook::Install();
         lhobvr::camera_hook::Install();
+        lhobvr::time_scale::Install();
+        if (VrOn()) lhobvr::xr_bridge::OnDeviceCreated(*out);  // only in the game, not the test programs
         lhobvr::crash_log::Install();
     }
     return hr;
@@ -272,11 +462,27 @@ extern "C" IDirect3D9* WINAPI LhobDirect3DCreate9(UINT sdkVersion) {
         SetLastError(lhobvr::SystemD3D9LoadError());
         return nullptr;
     }
-    IDirect3D9* d3d = real(sdkVersion);
-    LOG_I("Direct3DCreate9(sdk=%u) -> %p", sdkVersion, d3d);
+    IDirect3D9* d3d = nullptr;
+    const auto cfg = lhobvr::live_config::Get();
+    if (lhobvr::entry::GetMode() == lhobvr::entry::Mode::Active && VrOn() && cfg->GetBool("vr.d3d9ex")) {
+        // vr.d3d9ex: an Ex object, so CreateDevice can make a D3D9Ex device
+        using CreateEx_t = HRESULT(WINAPI*)(UINT, IDirect3D9Ex**);
+        const auto createEx = reinterpret_cast<CreateEx_t>(lhobvr::SystemD3D9Proc("Direct3DCreate9Ex"));
+        IDirect3D9Ex* d3dEx = nullptr;
+        if (createEx && SUCCEEDED(createEx(sdkVersion, &d3dEx)) && d3dEx) d3d = d3dEx, g_d3dIsEx = true;
+        else LOG_W("vr.d3d9ex: Direct3DCreate9Ex unavailable - classic D3D9");
+    }
+    if (!d3d) d3d = real(sdkVersion);
+    LOG_I("Direct3DCreate9(sdk=%u) -> %p%s", sdkVersion, d3d, g_d3dIsEx ? " (D3D9Ex object)" : "");
     if (d3d && lhobvr::entry::GetMode() == lhobvr::entry::Mode::Active && !g_realCreateDevice) {
         Hook(VtableSlot(d3d, kD3D9_CreateDevice), reinterpret_cast<void*>(&HookCreateDevice),
              reinterpret_cast<void**>(&g_realCreateDevice), "IDirect3D9::CreateDevice");
+        Hook(VtableSlot(d3d, kD3D9_GetAdapterModeCount), reinterpret_cast<void*>(&HookGetModeCount),
+             reinterpret_cast<void**>(&g_realGetModeCount), "IDirect3D9::GetAdapterModeCount");
+        Hook(VtableSlot(d3d, kD3D9_EnumAdapterModes), reinterpret_cast<void*>(&HookEnumModes),
+             reinterpret_cast<void**>(&g_realEnumModes), "IDirect3D9::EnumAdapterModes");
+        Hook(VtableSlot(d3d, kD3D9_GetAdapterDisplayMode), reinterpret_cast<void*>(&HookGetDisplayMode),
+             reinterpret_cast<void**>(&g_realGetDisplayMode), "IDirect3D9::GetAdapterDisplayMode");
     }
     return d3d;
 }

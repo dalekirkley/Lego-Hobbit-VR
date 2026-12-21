@@ -11,7 +11,10 @@
 #include "core/fake_cloud.h"
 #include "core/version_check.h"
 #include "input/press_script.h"
+#include "core/pcconfig.h"
 #include "core/project.h"
+#include "core/table_math.h"
+#include "render/view_math.h"
 #include "render/camera_hook.h"
 #include "schema_gen.h"
 
@@ -131,6 +134,58 @@ int main() {
         // 45 degrees right with a 90-degree vertical view at 16:9: x = 1 / (1/0.5625) = 0.5625
         CHECK(project::ToPicture(cam, 1.5707964f, 0.5625f, right, x, y) && std::fabs(x - 0.5625f) < 1e-4f);
         CHECK(!project::ToPicture(cam, 1.5707964f, 0.5625f, behind, x, y));
+    }
+    // Stage 2: the game's settings file - VR values in, the player's own back out
+    {
+        std::string t = "ScreenWidth                   1920\r\nDoFEnabled                    1\r\nAllowRenderThread             1\r\n";
+        std::map<std::string, std::string> orig;
+        auto ch = pcconfig::Apply(t, {{"ScreenWidth", "3936", true}, {"DoFEnabled", "0", true}, {"AllowRenderThread", "0", false}}, orig);
+        std::string v;
+        CHECK(ch.size() == 2 && pcconfig::Get(t, "ScreenWidth", v) && v == "3936");
+        CHECK(pcconfig::Get(t, "DoFEnabled", v) && v == "0" && orig["DoFEnabled"] == "1" && orig["ScreenWidth"] == "1920");
+        CHECK(pcconfig::Get(t, "AllowRenderThread", v) && v == "1");  // flag off: left as the player had it
+        CHECK(t.find("ScreenWidth                   3936\r\n") != std::string::npos);  // padding and line ending kept
+        ch = pcconfig::Apply(t, {{"ScreenWidth", "3936", false}, {"DoFEnabled", "0", false}}, orig);  // mod off
+        CHECK(pcconfig::Get(t, "ScreenWidth", v) && v == "1920" && pcconfig::Get(t, "DoFEnabled", v) && v == "1" && orig.empty());
+    }
+    // Stage 2: the headset lens from an OpenXR field of view (symmetric)
+    {
+        float fov = 0, hw = 0;
+        CHECK(table::LensFromFov(-0.8f, 0.8f, 0.9f, -0.9f, fov, hw) && std::fabs(fov - 1.8f) < 1e-5f &&
+              std::fabs(hw - std::tan(0.9f) / std::tan(0.8f)) < 1e-5f);
+        CHECK(!table::LensFromFov(0, 0, 0, 0, fov, hw));
+    }
+    // Stage 2: game-camera view - the head where it was recentred sits exactly
+    // at the game camera, facing its heading; 6.4 cm to the right in the room
+    // = 0.064 units to the camera's right at world scale 1; looking up stays up
+    {
+        float ident[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+        const table::RoomTable ref = table::PlaceTable({0.2f, 1.2f, -0.3f}, ident, 0.0f, 0.0f);
+        CHECK(std::fabs(ref.center.x - 0.2f) < 1e-6f && std::fabs(ref.yaw) < 1e-6f);
+        const float yaw = 1.0f;  // game camera heading
+        float game[16];
+        table::CameraWorld(game, yaw, 0.3f, {10.0f, 2.0f, 5.0f});
+        float eye[16];
+        table::EyeCamera(eye, {game[12], game[13], game[14]}, table::YawOf(game), 1.0f, ref, {0.2f, 1.2f, -0.3f}, ident);
+        CHECK(std::fabs(eye[12] - 10.0f) < 1e-5f && std::fabs(eye[13] - 2.0f) < 1e-5f && std::fabs(eye[14] - 5.0f) < 1e-5f);
+        CHECK(std::fabs(eye[8] - std::sin(yaw)) < 1e-5f && std::fabs(eye[9]) < 1e-6f && std::fabs(eye[10] - std::cos(yaw)) < 1e-5f);  // level horizon
+        table::EyeCamera(eye, {game[12], game[13], game[14]}, table::YawOf(game), 1.0f, ref, {0.264f, 1.2f, -0.3f}, ident);
+        const float dx = eye[12] - 10.0f, dz = eye[14] - 5.0f;
+        CHECK(std::fabs(dx - 0.064f * std::cos(yaw)) < 1e-5f && std::fabs(dz + 0.064f * std::sin(yaw)) < 1e-5f);
+        table::EyeCamera(eye, {game[12], game[13], game[14]}, table::YawOf(game), 2.0f, ref, {0.264f, 1.2f, -0.3f}, ident);
+        CHECK(std::fabs(std::sqrt((eye[12] - 10) * (eye[12] - 10) + (eye[14] - 5) * (eye[14] - 5)) - 0.032f) < 1e-5f);  // world_scale 2: half
+    }
+    // Stage 2: another pass's camera keeps its offset from the main camera
+    {
+        float a[16], b[16], inv[16], rel[16], out[16];
+        table::CameraWorld(a, 0.5f, 0.0f, {1, 2, 3});
+        table::CameraWorld(b, 0.5f, 0.0f, {1, 2.5f, 3});  // same camera 0.5 higher
+        float eye[16];
+        table::CameraWorld(eye, -0.2f, 0.1f, {7, 1, -4});
+        InvertRigid(inv, a);
+        MatMul(rel, b, inv);
+        MatMul(out, rel, eye);
+        CHECK(std::fabs(out[12] - (7 + 0.5f * eye[4])) < 1e-4f && std::fabs(out[13] - (1 + 0.5f * eye[5])) < 1e-4f);
     }
     // SHA-256 known-answer test ("abc")
     CHECK(Sha256Bytes("abc", 3) == "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD");

@@ -1,6 +1,6 @@
 {
   "$comment": "Every tunable and feature flag. 'stage' is the stage that builds it; tools/gen_schema.py only hands the mod settings up to 'built_through_stage', so lhobvr.ini never shows a setting that does nothing. Never add a setting in code without adding it here.",
-  "built_through_stage": 1,
+  "built_through_stage": 2,
   "settings": {
     "features.vr_enabled": {
       "type": "bool",
@@ -91,13 +91,14 @@
     },
     "render.render_thread": {
       "type": "enum",
-      "default": "game",
+      "default": "off_in_vr",
       "values": [
+        "off_in_vr",
         "game",
         "off"
       ],
       "section": "Rendering",
-      "label": "Game's separate drawing thread: leave as the game sets it, or off",
+      "label": "Game's separate drawing thread: off while in VR (default), as the game sets it, or always off (needs game restart)",
       "stage": 2
     },
     "features.camera_hook": {
@@ -331,6 +332,132 @@
       "section": "VR",
       "label": "VR Options entry in the game's pause menu",
       "stage": 9
+    },
+    "vr.render_resolution": {
+      "type": "enum",
+      "default": "steamvr",
+      "values": [
+        "steamvr",
+        "game",
+        "1440p",
+        "4k",
+        "5k"
+      ],
+      "section": "VR",
+      "label": "Picture size the game draws: steamvr = SteamVR's recommended size x vr.supersampling (standard); or fixed sizes (needs game restart)",
+      "stage": 2
+    },
+    "play.world_scale": {
+      "type": "float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0,
+      "section": "VR",
+      "label": "Game-camera view: metres per game unit (bigger = world looks bigger, head movement moves you less)",
+      "stage": 2
+    },
+    "vr.headset_lens": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "The game draws with the headset's field of view (off: test only, the picture looks zoomed in)",
+      "stage": 2
+    },
+    "vr.flat_pace": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Menus, loading and the cutscene screen run at the headset's frame rate (smooth); off: the game runs unlimited",
+      "stage": 2
+    },
+    "vr.own_steamvr_identity": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Show up in SteamVR under the mod's own name (LEGO The Hobbit) instead of the game's Steam entry",
+      "stage": 2
+    },
+    "vr.right_eye_buffer_step": {
+      "type": "enum",
+      "default": "0",
+      "values": [
+        "off",
+        "0",
+        "1",
+        "2"
+      ],
+      "section": "VR",
+      "label": "Harry Potter BUG-019 fix: keep the right eye's picture ring this many steps after the left eye's (off = leave as it comes; live)",
+      "stage": 2
+    },
+    "dev.frame_stamp": {
+      "type": "bool",
+      "default": true,
+      "section": "Developer",
+      "label": "Mark each eye picture's corner pixel with its frame number so the headset program can check both eyes are from the same moment (Harry Potter BUG-019; needs game restart)",
+      "stage": 2
+    },
+    "render.texture_staging": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Smooth loading: textures the game loads are filled in memory and sent to the graphics card in one go, so loading new areas doesn't stutter (Harry Potter BUG-008; needs game restart)",
+      "stage": 2
+    },
+    "render.edge_aa": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Smooth jagged edges (the game's own edge antialiasing)",
+      "stage": 2
+    },
+    "dev.fake_head_x": {
+      "type": "float",
+      "default": 0.0,
+      "min": -0.5,
+      "max": 0.5,
+      "section": "Developer",
+      "label": "Developer tests: move the pretend head sideways (metres, live)",
+      "stage": 2
+    },
+    "dev.fake_head_yaw": {
+      "type": "float",
+      "default": 0.0,
+      "min": -90.0,
+      "max": 90.0,
+      "section": "Developer",
+      "label": "Developer tests: turn the pretend head left/right (degrees, live)",
+      "stage": 2
+    },
+    "dev.fake_head_pitch": {
+      "type": "float",
+      "default": 0.0,
+      "min": -60.0,
+      "max": 60.0,
+      "section": "Developer",
+      "label": "Developer tests: tilt the pretend head up/down (degrees, live)",
+      "stage": 2
+    },
+    "vr.debug_same_eyes": {
+      "type": "bool",
+      "default": false,
+      "section": "Diagnostics",
+      "label": "Test: both eyes from the same spot (turns off 3D depth)",
+      "stage": 2
+    },
+    "render.no_speed_blur": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Speed blur off in VR (it blends in the last frame, which is the other eye)",
+      "stage": 2
+    },
+    "features.stereo_view": {
+      "type": "bool",
+      "default": true,
+      "section": "Features",
+      "label": "See the game in 3D from the game camera with head tracking (off: the flat screen only)",
+      "stage": 2
     }
   }
 }

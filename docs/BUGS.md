@@ -45,3 +45,8 @@ Claude's runs, 2026-12-20 18:10-18:40, SteamVR closed, 1920x1080 full screen, 16
 Next: the user plays once with SteamVR closed. If it is smooth, the cause is SteamVR in the background (outside the mod; Stage 2 replaces flat pacing anyway). If not, Claude needs a short description of what looks uneven (the whole picture, only the character, or only when turning).
 Result, 2026-12-20 18:33: the user reports "Smooth now" with SteamVR closed. No new game log after Claude's runs (last 18:26), so this is most likely the user watching Claude's automated runs on the monitor: same build, SteamVR closed. Cause: SteamVR running in the background held the game to its 72 Hz pace while the monitor ran at 60 Hz. Not the mod. Advice for flat play: close SteamVR first. Stage 2 replaces flat pacing with the headset's.
 
+
+### BUG-004: HUD, menus over the scene and cutscene cuts in 3D (known limit)
+Status: open (later stages) | Severity: 3 | Stage: 2 | Reported: Claude, pretend-headset run, 2026-12-20
+What: in 3D the HUD (minimap, hearts, studs) and menus drawn over a 3D scene (for example "Confirm Load?") are drawn flat at the same spot in both eyes, so they seem very far away and may be hard to focus on. Cutscenes are shown in 3D from their own camera, so a camera cut moves your viewpoint at once.
+Plan: Harry Potter's answers - HUD on a floating panel (Stage 8 here), cutscenes and in-scene menus on the flat screen (cutscene stage). Comfort risk to watch in PLAYTEST-2: look away from a cutscene if a cut feels bad.

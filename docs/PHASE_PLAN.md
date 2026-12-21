@@ -1,16 +1,16 @@
 # Phase plan
 
 ## Status: LEGO The Hobbit VR, 2026-12-20
-Mode: agentic | Gate: hard | Stage 1 passed; Stage 2 (3D picture in the headset) next, not started
+Mode: agentic | Gate: hard | Stage 2 of 10 built; PLAYTEST-2 (first headset test) waiting on you
 
 ✅ Done   Game checked · reuse map · backups · Stage 0: mod loads, marker, safe mode, uninstall, speed (PLAYTEST-0 passed) · Stage 1: the mod holds the game camera and finds the active character (PLAYTEST-1 passed)
-🔧 Built, not yet tested by you   Nothing
-🚧 In progress   Nothing: Stage 2 waits for your go-ahead
-⬜ Not started   3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
+🔧 Built, not yet tested by you   3D picture in the headset from the game camera, with head tracking and the headset's lens; menus on a flat screen; headset picture size; blur effects off in VR → PLAYTEST-2 waiting on you (~20 min, headset)
+🚧 In progress   Nothing: waiting for PLAYTEST-2
+⬜ Not started   Controllers · comfort (view-edge fade, recentre button, Return To Play Area) · HUD panel · cutscene screen · VR Options · installer
 ❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
-🐞 Open bugs   None (BUG-003 closed: SteamVR in the background, not the mod)
-▶ Next   You: say "Start Stage 2". Me: the 3D picture in the headset.
+🐞 Open bugs   BUG-004 (sev-3, known limit): HUD, menus over the 3D scene and cutscene cuts are not handled yet (later stages)
+▶ Next   You: run PLAYTEST-2 (~20 min, headset). Me: wait for your results.
 
 ---
 
@@ -46,10 +46,18 @@ Result: H1 true (exe+0x112170), but the function also turns lights around, so on
 Gate: PLAYTEST-1, flat.
 
 ### Stage 2: 3D picture in the headset
-- [ ] Keep the game drawing when its window is not in front (it stops, seen in Stage 0)
-- [ ] Bridge, host, left and right eye pairs, headset lens, GPU-only sharing, even game clock
-- [ ] Blur, depth of field and lens effects checked in both eyes
-- [ ] World size believable; memory stays safely under the 32-bit limit
+#### Stage 2 brief
+Goal: the game in 3D in the headset, seen from the game camera with full head tracking (the default design, D-002); menus and loading on a flat screen.
+Unknowns: where The Hobbit keeps the lens the game draws with; whether the game's drawing thread lets each picture be tied to one eye; whether it keeps drawing when its window is not in front.
+Hypotheses: H1 as in Harry Potter, the lens is a field-of-view and a width/height number in the camera record, read right after BuildView. H2 with the drawing thread on, cameras are built one frame ahead of the picture, so the eyes would be mixed up: turn it off in VR. H3 in a window (VR runs windowed) the game keeps drawing.
+Plan: port Harry Potter's bridge, 64-bit headset program (with its 12 patches), D3D9Ex sharing, even game clock and game-settings code; a slim new `stereo_view` for the game-camera view; read the code after BuildView to find the lens; check with a pretend headset (`dev.fake_headset`).
+Verify: unit checks, the stand-in game, a pretend-headset run with pictures; PLAYTEST-2.
+Result (Claude, 2026-12-20): H1 true, at record +0x340 (vertical FOV) and +0x348 (height/width), read from the running game's code; setting them widened the picture as expected. H2 handled: `render.render_thread = off_in_vr` (default) and a check that cameras and pictures come from the same thread (they do). H3 true: the game kept drawing 66-144 pictures a second while another window was in front. Pretend headset in the Erebor hub: 144 pictures a second (two eyes at 72), 0-1 missed headset frames per 10 s, eyes 64 mm apart, 2,626 MB address space free, the picture fills 3936x2216 with no black bars, turning the pretend head 40 degrees turned the view and the world was drawn there too.
+
+- [x] Keep the game drawing when its window is not in front (Claude's run: it kept drawing in a window; your headset test confirms)
+- [x] Bridge, host, left and right eye pairs, headset lens, GPU-only sharing, even game clock (pretend headset)
+- [x] Blur, depth of field and speed blur off in VR (they blend in the previous frame, which is the other eye); other effects to check in both eyes: PLAYTEST-2 item 9
+- [ ] World size believable (PLAYTEST-2 item 7); memory stays safely under the 32-bit limit (2,626 MB free in Claude's run)
 Gate: PLAYTEST-2, the first headset test. Nausea warning first.
 
 ### Stage 3: controllers

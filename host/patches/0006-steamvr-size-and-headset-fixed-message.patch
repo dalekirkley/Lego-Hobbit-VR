@@ -1,0 +1,336 @@
+diff --git a/src/host64/main.cpp b/src/host64/main.cpp
+index 1ff1506..c280d26 100644
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -129,6 +129,15 @@ int main(int argc, char** argv) {
+             }
+             continue;
+         }
++        if (argument == "--supersampling") {  // LEGO Hobbit VR
++            if (++index >= argc) {
++                std::fprintf(stderr, "--supersampling needs a number.\n");
++                return 2;
++            }
++            const float value = std::strtof(argv[index], nullptr);
++            options.supersampling = value >= 0.5F && value <= 2.5F ? value : 1.0F;
++            continue;
++        }
+         if (argument == "--ipc-session") {
+             if (++index >= argc ||
+                 !ParseSessionId(argv[index], options.ipcSessionId)) {
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+index f1109a2..2fec9b7 100644
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -757,6 +757,13 @@ private:
+         CheckXr(instance_,
+                 xrCreateReferenceSpace(session_, &spaceInfo, &appSpace_),
+                 "xrCreateReferenceSpace(app)");
++        {   // LEGO Hobbit VR: VIEW space - layers fixed to the headset
++            XrReferenceSpaceCreateInfo viewInfo{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
++            viewInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
++            viewInfo.poseInReferenceSpace.orientation.w = 1.0F;
++            if (XR_FAILED(xrCreateReferenceSpace(session_, &viewInfo, &viewSpace_)))
++                viewSpace_ = XR_NULL_HANDLE;
++        }
+         std::ostringstream referenceSpaceMessage;
+         referenceSpaceMessage
+             << "type=" << selectedReferenceSpaceName
+@@ -854,22 +861,31 @@ private:
+             const XrViewConfigurationView& configuration =
+                 viewConfiguration_[eye];
+             Swapchain& swapchain = swapchains_[eye];
+-            const std::uint32_t requestedWidth = (std::min)(
+-                (std::max)(
+-                    configuration.recommendedImageRectWidth,
+-                    kQuest3EyeWidth),
+-                kMaxEyeWidth);
+-            const std::uint32_t requestedHeight = (std::min)(
+-                (std::max)(
+-                    configuration.recommendedImageRectHeight,
+-                    kQuest3EyeHeight),
+-                kMaxEyeHeight);
++            // LEGO Hobbit VR: SteamVR's recommended size (which already includes
++            // SteamVR's own resolution setting) x the mod's supersampling
++            const float ss = options_.supersampling;
++            const std::uint32_t requestedWidth = (std::max)(
++                256U, static_cast<std::uint32_t>(
++                          configuration.recommendedImageRectWidth * ss + 0.5F));
++            const std::uint32_t requestedHeight = (std::max)(
++                256U, static_cast<std::uint32_t>(
++                          configuration.recommendedImageRectHeight * ss + 0.5F));
+             const std::uint32_t width = (std::min)(
+                 requestedWidth, configuration.maxImageRectWidth);
+             const std::uint32_t height = (std::min)(
+                 requestedHeight, configuration.maxImageRectHeight);
+             swapchain.width = static_cast<std::int32_t>(width);
+             swapchain.height = static_cast<std::int32_t>(height);
++            if (eye == 0) {
++                std::ostringstream sizeMessage;
++                sizeMessage << "recommended=" << configuration.recommendedImageRectWidth << "x"
++                            << configuration.recommendedImageRectHeight << " supersampling=" << ss
++                            << " eye=" << width << "x" << height << " max="
++                            << configuration.maxImageRectWidth << "x" << configuration.maxImageRectHeight;
++                logger_.Write("INFO", "lhobvr_eye_size", sizeMessage.str());
++                WriteEyeSizeFile(configuration.recommendedImageRectWidth,
++                                 configuration.recommendedImageRectHeight, width, height);
++            }
+ 
+             XrSwapchainCreateInfo createInfo{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+             createInfo.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
+@@ -942,6 +958,14 @@ private:
+             }
+         }
+         swapchains_.clear();
++        for (Swapchain* overlay : {&overlayBlack_, &overlayText_}) {
++            if (overlay->handle != XR_NULL_HANDLE) xrDestroySwapchain(overlay->handle);
++            *overlay = Swapchain{};
++        }
++        if (viewSpace_ != XR_NULL_HANDLE) {
++            xrDestroySpace(viewSpace_);
++            viewSpace_ = XR_NULL_HANDLE;
++        }
+         if (appSpace_ != XR_NULL_HANDLE) {
+             xrDestroySpace(appSpace_);
+             appSpace_ = XR_NULL_HANDLE;
+@@ -1112,13 +1136,15 @@ private:
+         inputMaxMicroseconds_ =
+             (std::max)(inputMaxMicroseconds_, MicrosecondsSince(inputStart));
+ 
+-        const XrCompositionLayerBaseHeader* layers[1]{};
++        const XrCompositionLayerBaseHeader* layers[3]{};
++        XrCompositionLayerQuad awayQuads[2]{{XR_TYPE_COMPOSITION_LAYER_QUAD}, {XR_TYPE_COMPOSITION_LAYER_QUAD}};
+         std::uint32_t layerCount = 0;
+         XrCompositionLayerProjection layer{
+             XR_TYPE_COMPOSITION_LAYER_PROJECTION};
+         XrCompositionLayerQuad quad{
+             XR_TYPE_COMPOSITION_LAYER_QUAD};
+ 
++        awayFrame_ = 0.0F;
+         if (frameState.shouldRender == XR_TRUE) {
+             XrViewLocateInfo locateInfo{XR_TYPE_VIEW_LOCATE_INFO};
+             locateInfo.viewConfigurationType =
+@@ -1487,6 +1513,7 @@ private:
+                     }
+                 }
+                 layerCount = 1;
++                layerCount += SubmitAwayLayers(awayQuads, layers + 1);
+                 // Ein Frame gilt als wiederverwendet, wenn seit der letzten
+                 // Einreichung kein neues Spielbild importiert wurde. Das
+                 // passiert regulär, sobald die XR-Displayrate über der
+@@ -1669,6 +1696,101 @@ private:
+         return static_cast<std::uint32_t>(handles);
+     }
+ 
++    // LEGO Hobbit VR (patch 0006): the head left the play area -> a black layer
++    // and the "Return To Play Area" message, both fixed to the headset (VIEW
++    // space), drawn by the runtime over the game picture. Returns how many
++    // layers it added to `out`.
++    std::uint32_t SubmitAwayLayers(XrCompositionLayerQuad* quads, const XrCompositionLayerBaseHeader** out) {
++        if (awayFrame_ <= 0.002F || viewSpace_ == XR_NULL_HANDLE) return 0;
++        if (overlayBlack_.handle == XR_NULL_HANDLE && !CreateOverlay(overlayBlack_, 16, 16)) return 0;
++        if (overlayText_.handle == XR_NULL_HANDLE && !CreateOverlay(overlayText_, 1024, 128)) return 0;
++        const float away = (std::min)(awayFrame_, 1.0F);
++        DrawOverlay(overlayBlack_, [&](ID3D11RenderTargetView* rtv) {
++            const float black[4] = {0.0F, 0.0F, 0.0F, away};  // premultiplied
++            deviceContext_->ClearRenderTargetView(rtv, black);
++        });
++        DrawOverlay(overlayText_, [&](ID3D11RenderTargetView* rtv) {
++            textureRenderer_.DrawMessage(deviceContext_.Get(), rtv, 1024.0F, 128.0F, away);
++        });
++        const Swapchain* chains[2] = {&overlayBlack_, &overlayText_};
++        for (int i = 0; i < 2; ++i) {
++            XrCompositionLayerQuad& q = quads[i];
++            q.type = XR_TYPE_COMPOSITION_LAYER_QUAD;
++            q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
++            q.space = viewSpace_;
++            q.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
++            q.subImage.swapchain = chains[i]->handle;
++            q.subImage.imageRect = {{0, 0}, {chains[i]->width, chains[i]->height}};
++            q.pose.orientation.w = 1.0F;
++            q.pose.position = {0.0F, 0.0F, i == 0 ? -1.6F : -1.5F};
++            q.size = i == 0 ? XrExtent2Df{20.0F, 20.0F} : XrExtent2Df{1.0F, 0.125F};
++            out[i] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&q);
++        }
++        return 2;
++    }
++
++    bool CreateOverlay(Swapchain& chain, std::int32_t width, std::int32_t height) {
++        XrSwapchainCreateInfo createInfo{XR_TYPE_SWAPCHAIN_CREATE_INFO};
++        createInfo.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
++        createInfo.format = static_cast<std::int64_t>(swapchainFormat_);
++        createInfo.sampleCount = 1;
++        createInfo.width = static_cast<std::uint32_t>(width);
++        createInfo.height = static_cast<std::uint32_t>(height);
++        createInfo.faceCount = 1;
++        createInfo.arraySize = 1;
++        createInfo.mipCount = 1;
++        if (XR_FAILED(xrCreateSwapchain(session_, &createInfo, &chain.handle))) {
++            chain.handle = XR_NULL_HANDLE;
++            return false;
++        }
++        chain.width = width;
++        chain.height = height;
++        std::uint32_t count = 0;
++        xrEnumerateSwapchainImages(chain.handle, 0, &count, nullptr);
++        chain.images.assign(count, XrSwapchainImageD3D11KHR{XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR});
++        xrEnumerateSwapchainImages(chain.handle, count, &count,
++                                   reinterpret_cast<XrSwapchainImageBaseHeader*>(chain.images.data()));
++        chain.renderTargets.resize(count);
++        logger_.Write("INFO", "lhobvr_overlay", "headset-fixed layer " + std::to_string(width) + "x" + std::to_string(height));
++        return true;
++    }
++
++    template <typename Draw>
++    void DrawOverlay(Swapchain& chain, Draw draw) {
++        XrSwapchainImageAcquireInfo acquireInfo{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
++        std::uint32_t index = 0;
++        if (XR_FAILED(xrAcquireSwapchainImage(chain.handle, &acquireInfo, &index))) return;
++        XrSwapchainImageWaitInfo waitInfo{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
++        waitInfo.timeout = 100'000'000;
++        if (XR_SUCCEEDED(xrWaitSwapchainImage(chain.handle, &waitInfo)) && index < chain.images.size()) {
++            ComPtr<ID3D11RenderTargetView>& rtv = chain.renderTargets[index];
++            if (!rtv) {
++                D3D11_RENDER_TARGET_VIEW_DESC desc{};
++                desc.Format = swapchainFormat_;
++                desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
++                device_->CreateRenderTargetView(chain.images[index].texture, &desc, rtv.ReleaseAndGetAddressOf());
++            }
++            if (rtv) draw(rtv.Get());
++        }
++        XrSwapchainImageReleaseInfo releaseInfo{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
++        xrReleaseSwapchainImage(chain.handle, &releaseInfo);
++    }
++
++    // LEGO Hobbit VR: the eye size for the mod's next start (it sets the game's
++    // picture size before the headset program runs).
++    void WriteEyeSizeFile(std::uint32_t recW, std::uint32_t recH, std::uint32_t eyeW, std::uint32_t eyeH) {
++        wchar_t path[MAX_PATH];
++        const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
++        if (n == 0 || n >= MAX_PATH) return;
++        wchar_t* slash = wcsrchr(path, L'\\');
++        if (!slash) return;
++        wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"lhobvr-eye-size.txt");
++        FILE* f = nullptr;
++        if (_wfopen_s(&f, path, L"w") != 0 || !f) return;
++        std::fprintf(f, "recommended %u %u\neye %u %u\n", recW, recH, eyeW, eyeH);
++        std::fclose(f);
++    }
++
+     void RenderEye(std::uint32_t eye) {
+         const auto renderStart = std::chrono::steady_clock::now();
+         RenderEyeInner(eye);
+@@ -1746,8 +1868,10 @@ private:
+                 std::memcpy(&fade.eyeTan[1], &fadeSample.reserved0[1], sizeof(float));
+                 std::memcpy(&fade.window, &fadeSample.frameId, sizeof(float));
+                 if (!(fade.window == 0.0F || (fade.window >= 1.0F && fade.window <= 5.0F))) fade.window = 1.0F;
+-                std::memcpy(&fade.away, reinterpret_cast<const char*>(&fadeSample.frameId) + 4, sizeof(float));
+-                if (!(fade.away >= 0.0F && fade.away <= 1.0F)) fade.away = 0.0F;
++                float away = 0.0F;
++                std::memcpy(&away, reinterpret_cast<const char*>(&fadeSample.frameId) + 4, sizeof(float));
++                if (away >= 0.0F && away <= 1.0F) awayFrame_ = (std::max)(awayFrame_, away);
++                fade.away = 0.0F;  // shown as headset-fixed layers instead (patch 0006)
+                 textureRenderer_.SetFade(fade);
+             }
+             textureRenderer_.Draw(
+@@ -1850,6 +1974,10 @@ private:
+     XrSystemId systemId_{XR_NULL_SYSTEM_ID};
+     XrSession session_{XR_NULL_HANDLE};
+     XrSpace appSpace_{XR_NULL_HANDLE};
++    XrSpace viewSpace_{XR_NULL_HANDLE};  // LEGO Hobbit VR: headset-fixed layers
++    Swapchain overlayBlack_;
++    Swapchain overlayText_;
++    float awayFrame_{0.0F};
+     bool appSpaceFloorRelative_{false};
+     XrEnvironmentBlendMode blendMode_{XR_ENVIRONMENT_BLEND_MODE_OPAQUE};
+     DXGI_FORMAT swapchainFormat_{DXGI_FORMAT_UNKNOWN};
+diff --git a/src/host64/openxr_host.h b/src/host64/openxr_host.h
+index 2861874..1abcb41 100644
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -13,6 +13,8 @@ struct OpenXrHostOptions {
+     bool validateOnly{false};
+     bool enableD3dDebug{false};
+     bool exitOnGameDisconnect{false};
++    // LEGO Hobbit VR: eye picture size = SteamVR's recommended size x this
++    float supersampling{1.0F};
+ };
+ 
+ int RunOpenXrHost(const OpenXrHostOptions& options);
+diff --git a/src/host64/texture_renderer.cpp b/src/host64/texture_renderer.cpp
+index 9d9992a..bba44bc 100644
+--- a/src/host64/texture_renderer.cpp
++++ b/src/host64/texture_renderer.cpp
+@@ -116,6 +116,15 @@ float4 PsMain(VertexOutput input) : SV_Target {
+     }
+     return color;
+ }
++
++// LEGO Hobbit VR: the message layer - letters in the game's menu blue, dark
++// outline, transparent elsewhere; premultiplied alpha scaled by fadeEye.w
++float4 PsMessage(VertexOutput input) : SV_Target {
++    float2 a = messageTexture.Sample(sourceSampler, input.uv).rg;
++    float k = max(a.r, a.g) * saturate(fadeEye.w);
++    float3 text = lerp(float3(0.02, 0.04, 0.10), float3(0.55, 0.85, 1.0), a.r / max(max(a.r, a.g), 0.001));
++    return float4(text * k, k);
++}
+ )";
+ 
+ } // namespace
+@@ -135,6 +144,13 @@ void TextureRenderer::Initialize(ID3D11Device* device) {
+                 pixelShader_.ReleaseAndGetAddressOf()),
+             "CreatePixelShader");
+ 
++    const ComPtr<ID3DBlob> message =
++        CompileShader(kShader, "PsMessage", "ps_4_0");
++    CheckHr(device->CreatePixelShader(
++                message->GetBufferPointer(), message->GetBufferSize(), nullptr,
++                messageShader_.ReleaseAndGetAddressOf()),
++            "CreatePixelShader(message)");
++
+     D3D11_SAMPLER_DESC samplerDescription{};
+     samplerDescription.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+     samplerDescription.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+@@ -157,6 +173,21 @@ void TextureRenderer::Initialize(ID3D11Device* device) {
+     CreateMessageTexture(device);
+ }
+ 
++void TextureRenderer::DrawMessage(ID3D11DeviceContext* context, ID3D11RenderTargetView* target, float width,
++                                  float height, float away) {
++    const float clear[4] = {0.0F, 0.0F, 0.0F, 0.0F};
++    context->ClearRenderTargetView(target, clear);
++    EyeFade f{};
++    f.on = 1.0F;
++    f.away = away;  // read by PsMessage as fadeEye.w
++    fade_ = f;
++    D3D11_VIEWPORT viewport{0.0F, 0.0F, width, height, 0.0F, 1.0F};
++    const ComPtr<ID3D11PixelShader> eyeShader = pixelShader_;  // keeps it alive while swapped
++    pixelShader_ = messageShader_;
++    DrawViewport(context, target, nullptr, viewport);
++    pixelShader_ = eyeShader;
++}
++
+ // LEGO Hobbit VR: the mod writes the message in the game's own font to
+ // lhobvr-message.bmp next to the game (built on the player's PC from the
+ // game's font texture). Checked every 2 s until found; replaces the stand-in.
+diff --git a/src/host64/texture_renderer.h b/src/host64/texture_renderer.h
+index c8c7022..e4e9fe2 100644
+--- a/src/host64/texture_renderer.h
++++ b/src/host64/texture_renderer.h
+@@ -25,6 +25,8 @@ public:
+               ID3D11RenderTargetView* renderTarget,
+               ID3D11ShaderResourceView* source, float width,
+               float height);
++    // LEGO Hobbit VR: the "Return To Play Area" picture, premultiplied, faded by `away`.
++    void DrawMessage(ID3D11DeviceContext* context, ID3D11RenderTargetView* target, float width, float height, float away);
+     void DrawAspectFit(ID3D11DeviceContext* context,
+                        ID3D11RenderTargetView* renderTarget,
+                        ID3D11ShaderResourceView* source, float targetWidth,
+@@ -39,6 +41,7 @@ private:
+ 
+     Microsoft::WRL::ComPtr<ID3D11VertexShader> vertexShader_;
+     Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_;
++    Microsoft::WRL::ComPtr<ID3D11PixelShader> messageShader_;
+     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
+     Microsoft::WRL::ComPtr<ID3D11Buffer> fadeBuffer_;
+     void CreateMessageTexture(ID3D11Device* device);

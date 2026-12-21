@@ -6,6 +6,7 @@
 #include <windows.h>
 
 #include "core/entry.h"
+#include "core/game_settings.h"
 #include "core/test_profile.h"
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
@@ -13,6 +14,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         DisableThreadLibraryCalls(module);
         lhobvr::entry::SetModule(module);
         lhobvr::test_profile::ApplyEarly(module);
+        lhobvr::game_settings::ApplyEarly(module);  // VR values in pcconfig.txt before the game reads it
     } else if (reason == DLL_PROCESS_DETACH && reserved == nullptr) {
         lhobvr::entry::Shutdown();  // FreeLibrary only; skip on process exit
     }

@@ -1,0 +1,220 @@
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+index 4cc8903..f1109a2 100644
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -510,10 +510,10 @@ private:
+                 "XR_VALVE_frame_controller_interaction");
+         }
+         XrInstanceCreateInfo createInfo{XR_TYPE_INSTANCE_CREATE_INFO};
+-        strncpy_s(createInfo.applicationInfo.applicationName, "F.E.A.R. VR",
++        strncpy_s(createInfo.applicationInfo.applicationName, "LEGO The Hobbit",
+                   _TRUNCATE);
+         createInfo.applicationInfo.applicationVersion = 1;
+-        strncpy_s(createInfo.applicationInfo.engineName, "fearvr-host",
++        strncpy_s(createInfo.applicationInfo.engineName, "lhobvr-host",
+                   _TRUNCATE);
+         createInfo.applicationInfo.engineVersion = 1;
+         // OpenXR 1.0 is sufficient for M1 and accepted by older runtimes.
+@@ -1745,7 +1745,9 @@ private:
+                 std::memcpy(&fade.eyeTan[0], &fadeSample.reserved0[0], sizeof(float));
+                 std::memcpy(&fade.eyeTan[1], &fadeSample.reserved0[1], sizeof(float));
+                 std::memcpy(&fade.window, &fadeSample.frameId, sizeof(float));
+-                if (!(fade.window >= 1.0F && fade.window <= 3.0F)) fade.window = 1.0F;
++                if (!(fade.window == 0.0F || (fade.window >= 1.0F && fade.window <= 5.0F))) fade.window = 1.0F;
++                std::memcpy(&fade.away, reinterpret_cast<const char*>(&fadeSample.frameId) + 4, sizeof(float));
++                if (!(fade.away >= 0.0F && fade.away <= 1.0F)) fade.away = 0.0F;
+                 textureRenderer_.SetFade(fade);
+             }
+             textureRenderer_.Draw(
+diff --git a/src/host64/texture_renderer.cpp b/src/host64/texture_renderer.cpp
+index 07f1526..1d17efc 100644
+--- a/src/host64/texture_renderer.cpp
++++ b/src/host64/texture_renderer.cpp
+@@ -6,6 +6,9 @@
+ #include <cstdint>
+ #include <stdexcept>
+ #include <string>
++#include <vector>
++
++#include <windows.h>
+ 
+ #include <d3dcompiler.h>
+ 
+@@ -46,16 +49,17 @@ ComPtr<ID3DBlob> CompileShader(const char* source, const char* entry,
+ 
+ constexpr char kShader[] = R"(
+ Texture2D sourceTexture : register(t0);
++Texture2D messageTexture : register(t1);   // LEGO Hobbit VR: "Return To Play Area" (r = letters, g = outline)
+ SamplerState sourceSampler : register(s0);
+ cbuffer Fade : register(b0) {
+     float4 fadeQ;        // eye -> game camera rotation
+     float4 fadeParams;   // game tan x, game tan y, width, on
+-    float4 fadeEye;      // eye tan x, eye tan y, window size (1 = the game's view)
++    float4 fadeEye;      // eye tan x, eye tan y, window size (1 = the game's view, 0 = no window), outside the play area 0..1
+ };
+ 
+ // LEGO Hobbit VR: 1 inside the game camera's view, falling to 0 just outside it.
+ float OutsideFade(float2 uv) {
+-    if (fadeParams.w < 0.5) return 1.0;
++    if (fadeParams.w < 0.5 || fadeEye.z <= 0.0) return 1.0;
+     float3 d = float3((uv.x * 2.0 - 1.0) * fadeEye.x, (1.0 - uv.y * 2.0) * fadeEye.y, 1.0);
+     float3 g = d + 2.0 * cross(fadeQ.xyz, cross(fadeQ.xyz, d) + fadeQ.w * d);
+     if (g.z <= 0.0) return 0.0;
+@@ -95,6 +99,19 @@ float4 PsMain(VertexOutput input) : SV_Target {
+         0.25;
+     float4 color = saturate(center + (center - blur) * 0.30);
+     color.rgb *= OutsideFade(input.uv);
++    // LEGO Hobbit VR: head outside the play area -> fade to black and show the
++    // message, fixed in front of the eye (same in both eyes: far away)
++    float away = fadeParams.w > 0.5 ? saturate(fadeEye.w) : 0.0;
++    if (away > 0.0) {
++        color.rgb *= 1.0 - away;
++        float2 t = float2((input.uv.x * 2.0 - 1.0) * fadeEye.x, (1.0 - input.uv.y * 2.0) * fadeEye.y);
++        float2 m = float2(t.x / 1.3 + 0.5, 0.5 - t.y / 0.1625);  // 1.3 x 0.1625 tan units (8:1)
++        if (all(m >= 0.0) && all(m <= 1.0)) {
++            float2 a = messageTexture.Sample(sourceSampler, m).rg;
++            float3 text = lerp(float3(0.02, 0.04, 0.10), float3(0.55, 0.85, 1.0), a.r);
++            color.rgb = lerp(color.rgb, text, max(a.r, a.g) * away);
++        }
++    }
+     return color;
+ }
+ )";
+@@ -134,6 +151,80 @@ void TextureRenderer::Initialize(ID3D11Device* device) {
+     CheckHr(device->CreateBuffer(&fadeDescription, nullptr,
+                                  fadeBuffer_.ReleaseAndGetAddressOf()),
+             "CreateBuffer(fade)");
++
++    CreateMessageTexture(device);
++}
++
++// LEGO Hobbit VR: the "Return To Play Area" picture, drawn once with GDI.
++// r = letters, g = a dark outline around them (both 0..1).
++void TextureRenderer::CreateMessageTexture(ID3D11Device* device) {
++    constexpr int W = 2048, H = 256;
++    HDC dc = CreateCompatibleDC(nullptr);
++    BITMAPINFO bi{};
++    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
++    bi.bmiHeader.biWidth = W;
++    bi.bmiHeader.biHeight = -H;
++    bi.bmiHeader.biPlanes = 1;
++    bi.bmiHeader.biBitCount = 32;
++    void* bits = nullptr;
++    HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
++    if (!bmp || !bits) {
++        if (bmp) DeleteObject(bmp);
++        DeleteDC(dc);
++        return;
++    }
++    HGDIOBJ oldBmp = SelectObject(dc, bmp);
++    std::memset(bits, 0, W * H * 4);
++    HFONT font = CreateFontW(-170, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS,
++                             CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, VARIABLE_PITCH, kMessageFont);
++    HGDIOBJ oldFont = SelectObject(dc, font);
++    SetBkMode(dc, TRANSPARENT);
++    SetTextColor(dc, RGB(255, 255, 255));
++    RECT rc{0, 0, W, H};
++    DrawTextW(dc, kMessageText, -1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
++    GdiFlush();
++    const auto* src = static_cast<const uint8_t*>(bits);
++    std::vector<uint8_t> fill(W * H), out(W * H * 4);
++    for (int i = 0; i < W * H; ++i) fill[i] = src[i * 4 + 1];
++    constexpr int R = 10;  // outline thickness in pixels
++    for (int y = 0; y < H; ++y) {
++        for (int x = 0; x < W; ++x) {
++            uint8_t best = 0;
++            for (int dy = -R; dy <= R && best < 255; dy += 2) {
++                const int yy = y + dy;
++                if (yy < 0 || yy >= H) continue;
++                for (int dx = -R; dx <= R; dx += 2) {
++                    const int xx = x + dx;
++                    if (xx < 0 || xx >= W || dx * dx + dy * dy > R * R) continue;
++                    best = std::max(best, fill[yy * W + xx]);
++                }
++            }
++            uint8_t* o = &out[(y * W + x) * 4];
++            o[0] = fill[y * W + x];
++            o[1] = best;
++            o[2] = 0;
++            o[3] = 255;
++        }
++    }
++    SelectObject(dc, oldFont);
++    DeleteObject(font);
++    SelectObject(dc, oldBmp);
++    DeleteObject(bmp);
++    DeleteDC(dc);
++
++    D3D11_TEXTURE2D_DESC td{};
++    td.Width = W;
++    td.Height = H;
++    td.MipLevels = 1;
++    td.ArraySize = 1;
++    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
++    td.SampleDesc.Count = 1;
++    td.Usage = D3D11_USAGE_IMMUTABLE;
++    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
++    D3D11_SUBRESOURCE_DATA init{out.data(), W * 4, 0};
++    ComPtr<ID3D11Texture2D> tex;
++    if (SUCCEEDED(device->CreateTexture2D(&td, &init, tex.GetAddressOf())))
++        device->CreateShaderResourceView(tex.Get(), nullptr, messageView_.ReleaseAndGetAddressOf());
+ }
+ 
+ void TextureRenderer::Draw(ID3D11DeviceContext* context,
+@@ -182,6 +273,8 @@ void TextureRenderer::DrawViewport(
+     context->VSSetShader(vertexShader_.Get(), nullptr, 0);
+     context->PSSetShader(pixelShader_.Get(), nullptr, 0);
+     context->PSSetShaderResources(0, 1, &source);
++    ID3D11ShaderResourceView* message = messageView_.Get();
++    context->PSSetShaderResources(1, 1, &message);
+     D3D11_MAPPED_SUBRESOURCE mapped{};
+     if (SUCCEEDED(context->Map(fadeBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD,
+                                0, &mapped))) {
+@@ -195,8 +288,8 @@ void TextureRenderer::DrawViewport(
+     context->PSSetSamplers(0, 1, &sampler);
+     context->Draw(3, 0);
+ 
+-    ID3D11ShaderResourceView* nullView = nullptr;
+-    context->PSSetShaderResources(0, 1, &nullView);
++    ID3D11ShaderResourceView* nullViews[2] = {nullptr, nullptr};
++    context->PSSetShaderResources(0, 2, nullViews);
+     context->OMSetRenderTargets(0, nullptr, nullptr);
+ }
+ 
+diff --git a/src/host64/texture_renderer.h b/src/host64/texture_renderer.h
+index b2347ad..8a6e503 100644
+--- a/src/host64/texture_renderer.h
++++ b/src/host64/texture_renderer.h
+@@ -13,7 +13,7 @@ struct EyeFade {
+     float on = 0.0F;                  // 1 = apply
+     float eyeTan[2] = {1, 1};         // this eye's tan(half fov) x/y
+     float window = 1.0F;              // 1 = exactly the game's view, 1.3 = 30% wider
+-    float pad = 0.0F;
++    float away = 0.0F;                // head outside the play area: 0..1 = fade to black + message
+ };
+ 
+ class TextureRenderer {
+@@ -41,6 +41,10 @@ private:
+     Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_;
+     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
+     Microsoft::WRL::ComPtr<ID3D11Buffer> fadeBuffer_;
++    void CreateMessageTexture(ID3D11Device* device);
++    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> messageView_;
++    static constexpr const wchar_t* kMessageText = L"Return To Play Area";
++    static constexpr const wchar_t* kMessageFont = L"Palatino Linotype";
+     EyeFade fade_{};
+ };
+ 
+diff --git a/src/host64/xr_input.cpp b/src/host64/xr_input.cpp
+index 0ab1f55..ef67417 100644
+--- a/src/host64/xr_input.cpp
++++ b/src/host64/xr_input.cpp
+@@ -85,7 +85,7 @@ void XrInput::Initialize(
+     CopyName(setInfo.actionSetName,
+              sizeof(setInfo.actionSetName), "gameplay");
+     CopyName(setInfo.localizedActionSetName,
+-             sizeof(setInfo.localizedActionSetName), "F.E.A.R. VR");
++             sizeof(setInfo.localizedActionSetName), "LEGO The Hobbit");
+     setInfo.priority = 0;
+     const XrResult setResult =
+         xrCreateActionSet(instance_, &setInfo, &actionSet_);

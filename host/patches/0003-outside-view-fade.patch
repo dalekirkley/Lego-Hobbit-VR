@@ -1,0 +1,230 @@
+diff --git a/src/common/protocol.h b/src/common/protocol.h
+index b367cad..506b10a 100644
+--- a/src/common/protocol.h
++++ b/src/common/protocol.h
+@@ -102,7 +102,15 @@ enum {
+ 
+ /* Spielkamera-Metadaten fuer die Lokomotions-Nachprojektion. */
+ enum {
+-  FEARVR_GCF_VALID = 0x00000001u
++  FEARVR_GCF_VALID = 0x00000001u,
++  /* LEGO Hobbit VR (patch 0003): slot camera carries the "outside the game's
++     view" fade for this eye instead of a camera pose. qx..qw = rotation from
++     eye view space to game-camera space (both x right, y up, z forward);
++     px, py = game camera tan(half fov) x/y; pz = fade width (beyond the
++     edge, in tan units relative to the edge); reserved0[0..1] = this eye's
++     tan(half fov) x/y as float bits (symmetric view); frameId's low 4
++     bytes = window size as float bits (1 = exactly the game's view). */
++  FEARVR_GCF_LHPVR_FADE = 0x00010000u
+ };
+ 
+ /* ---- Slot-/Frame-Zustände ------------------------------------------------ */
+diff --git a/src/host64/ipc_bridge.cpp b/src/host64/ipc_bridge.cpp
+index c4f7a08..e5285d0 100644
+--- a/src/host64/ipc_bridge.cpp
++++ b/src/host64/ipc_bridge.cpp
+@@ -220,6 +220,8 @@ void IpcBridge::Disconnect() noexcept {
+     gameProcessId_ = 0;
+     latestFrameId_ = 0;
+     latestImageCamera_ = {};
++    latestFade_[0] = {};
++    latestFade_[1] = {};
+ }
+ 
+ void IpcBridge::UpdateAdapterMatch() {
+@@ -442,6 +444,8 @@ bool IpcBridge::ConsumeLatestPair() {
+ 
+     latestFrameId_ = frameId;
+     latestImageCamera_ = camera;
++    latestFade_[FEARVR_EYE_LEFT] = claimedFade_[FEARVR_EYE_LEFT];
++    latestFade_[FEARVR_EYE_RIGHT] = claimedFade_[FEARVR_EYE_RIGHT];
+     latestGeneration_ = generation;
+     ++consumedFrames_;
+     if (consumedFrames_ == 1 || consumedFrames_ % 300 == 0) {
+@@ -516,6 +520,8 @@ bool IpcBridge::FindAndClaimPair(std::uint32_t& slotIndex,
+             continue;
+         }
+         slotIndex = candidate;
++        claimedFade_[FEARVR_EYE_LEFT] = left.camera;
++        claimedFade_[FEARVR_EYE_RIGHT] = right.camera;
+         frameId = left.frameId;
+         generation = left.generation;
+         camera = {};
+@@ -700,6 +706,16 @@ std::uint64_t IpcBridge::LatestFrameId() const noexcept {
+     return latestFrameId_;
+ }
+ 
++bool IpcBridge::EyeFade(std::uint32_t eye,
++                        FearVrGameCameraSample& fade) const noexcept {
++    if (eye >= FEARVR_EYE_COUNT ||
++        (latestFade_[eye].flags & FEARVR_GCF_LHPVR_FADE) == 0) {
++        return false;
++    }
++    fade = latestFade_[eye];
++    return true;
++}
++
+ bool IpcBridge::LatestImageCamera(
+     FearVrGameCameraSample& camera) const noexcept {
+     if (!IsValidGameCameraSample(latestImageCamera_) ||
+diff --git a/src/host64/ipc_bridge.h b/src/host64/ipc_bridge.h
+index 6ee6fd9..4002bd6 100644
+--- a/src/host64/ipc_bridge.h
++++ b/src/host64/ipc_bridge.h
+@@ -55,12 +55,18 @@ public:
+     [[nodiscard]] bool LatestGameCamera(
+         FearVrGameCameraSample& camera) const noexcept;
+     [[nodiscard]] std::uint64_t LatestGeneration() const noexcept;
++    // LEGO Hobbit VR: the fade sample of the current image for one eye
++    // (FEARVR_GCF_LHPVR_FADE set), or false.
++    [[nodiscard]] bool EyeFade(std::uint32_t eye,
++                               FearVrGameCameraSample& fade) const noexcept;
+ 
+     // Liefert die seit dem letzten Aufruf gesammelten Copyzeiten und setzt
+     // die Zähler zurück.
+     [[nodiscard]] BridgeCopyStats TakeCopyStats() noexcept;
+ 
+ private:
++    FearVrGameCameraSample claimedFade_[FEARVR_EYE_COUNT]{};
++    FearVrGameCameraSample latestFade_[FEARVR_EYE_COUNT]{};
+     struct PrivateEye;
+     struct PendingCopy;
+     struct SharedSource;
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+index 9afa673..4cc8903 100644
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1731,6 +1731,23 @@ private:
+         }
+ 
+         if (ipcBridge_ && ipcBridge_->HasImage(eye)) {
++            FearVrGameCameraSample fadeSample{};
++            if (ipcBridge_->EyeFade(eye, fadeSample)) {
++                EyeFade fade;
++                fade.q[0] = fadeSample.pose.qx;
++                fade.q[1] = fadeSample.pose.qy;
++                fade.q[2] = fadeSample.pose.qz;
++                fade.q[3] = fadeSample.pose.qw;
++                fade.gameTan[0] = fadeSample.pose.px;
++                fade.gameTan[1] = fadeSample.pose.py;
++                fade.width = fadeSample.pose.pz;
++                fade.on = 1.0F;
++                std::memcpy(&fade.eyeTan[0], &fadeSample.reserved0[0], sizeof(float));
++                std::memcpy(&fade.eyeTan[1], &fadeSample.reserved0[1], sizeof(float));
++                std::memcpy(&fade.window, &fadeSample.frameId, sizeof(float));
++                if (!(fade.window >= 1.0F && fade.window <= 3.0F)) fade.window = 1.0F;
++                textureRenderer_.SetFade(fade);
++            }
+             textureRenderer_.Draw(
+                 deviceContext_.Get(), renderTarget.Get(),
+                 ipcBridge_->ImageView(eye),
+diff --git a/src/host64/texture_renderer.cpp b/src/host64/texture_renderer.cpp
+index f9d888b..07f1526 100644
+--- a/src/host64/texture_renderer.cpp
++++ b/src/host64/texture_renderer.cpp
+@@ -1,3 +1,4 @@
++#include <cstring>
+ #include "texture_renderer.h"
+ 
+ #include <algorithm>
+@@ -46,6 +47,22 @@ ComPtr<ID3DBlob> CompileShader(const char* source, const char* entry,
+ constexpr char kShader[] = R"(
+ Texture2D sourceTexture : register(t0);
+ SamplerState sourceSampler : register(s0);
++cbuffer Fade : register(b0) {
++    float4 fadeQ;        // eye -> game camera rotation
++    float4 fadeParams;   // game tan x, game tan y, width, on
++    float4 fadeEye;      // eye tan x, eye tan y, window size (1 = the game's view)
++};
++
++// LEGO Hobbit VR: 1 inside the game camera's view, falling to 0 just outside it.
++float OutsideFade(float2 uv) {
++    if (fadeParams.w < 0.5) return 1.0;
++    float3 d = float3((uv.x * 2.0 - 1.0) * fadeEye.x, (1.0 - uv.y * 2.0) * fadeEye.y, 1.0);
++    float3 g = d + 2.0 * cross(fadeQ.xyz, cross(fadeQ.xyz, d) + fadeQ.w * d);
++    if (g.z <= 0.0) return 0.0;
++    float m = max(abs(g.x / g.z) / fadeParams.x, abs(g.y / g.z) / fadeParams.y);
++    float edge = fadeEye.z > 0.0 ? fadeEye.z : 1.0;
++    return saturate(1.0 - (m - edge) / max(fadeParams.z, 0.001));
++}
+ 
+ struct VertexOutput {
+     float4 position : SV_Position;
+@@ -76,7 +93,9 @@ float4 PsMain(VertexOutput input) : SV_Target {
+         sourceTexture.Sample(sourceSampler, input.uv + float2(0.0, texel.y)) +
+         sourceTexture.Sample(sourceSampler, input.uv - float2(0.0, texel.y))) *
+         0.25;
+-    return saturate(center + (center - blur) * 0.30);
++    float4 color = saturate(center + (center - blur) * 0.30);
++    color.rgb *= OutsideFade(input.uv);
++    return color;
+ }
+ )";
+ 
+@@ -106,6 +125,15 @@ void TextureRenderer::Initialize(ID3D11Device* device) {
+     CheckHr(device->CreateSamplerState(
+                 &samplerDescription, sampler_.ReleaseAndGetAddressOf()),
+             "CreateSamplerState");
++
++    D3D11_BUFFER_DESC fadeDescription{};
++    fadeDescription.ByteWidth = sizeof(EyeFade);
++    fadeDescription.Usage = D3D11_USAGE_DYNAMIC;
++    fadeDescription.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
++    fadeDescription.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
++    CheckHr(device->CreateBuffer(&fadeDescription, nullptr,
++                                 fadeBuffer_.ReleaseAndGetAddressOf()),
++            "CreateBuffer(fade)");
+ }
+ 
+ void TextureRenderer::Draw(ID3D11DeviceContext* context,
+@@ -154,6 +182,15 @@ void TextureRenderer::DrawViewport(
+     context->VSSetShader(vertexShader_.Get(), nullptr, 0);
+     context->PSSetShader(pixelShader_.Get(), nullptr, 0);
+     context->PSSetShaderResources(0, 1, &source);
++    D3D11_MAPPED_SUBRESOURCE mapped{};
++    if (SUCCEEDED(context->Map(fadeBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD,
++                               0, &mapped))) {
++        memcpy(mapped.pData, &fade_, sizeof(fade_));
++        context->Unmap(fadeBuffer_.Get(), 0);
++    }
++    fade_ = EyeFade{};  // one draw only
++    ID3D11Buffer* fadeBuffer = fadeBuffer_.Get();
++    context->PSSetConstantBuffers(0, 1, &fadeBuffer);
+     ID3D11SamplerState* sampler = sampler_.Get();
+     context->PSSetSamplers(0, 1, &sampler);
+     context->Draw(3, 0);
+diff --git a/src/host64/texture_renderer.h b/src/host64/texture_renderer.h
+index cd70e2d..b2347ad 100644
+--- a/src/host64/texture_renderer.h
++++ b/src/host64/texture_renderer.h
+@@ -5,8 +5,21 @@
+ 
+ namespace fearvr {
+ 
++// LEGO Hobbit VR (patch 0003): darken what lies outside the game camera's view.
++struct EyeFade {
++    float q[4] = {0, 0, 0, 1};        // eye view space -> game camera space
++    float gameTan[2] = {1, 1};        // game camera tan(half fov) x/y
++    float width = 0.15F;              // fade width beyond the edge (tan units, relative)
++    float on = 0.0F;                  // 1 = apply
++    float eyeTan[2] = {1, 1};         // this eye's tan(half fov) x/y
++    float window = 1.0F;              // 1 = exactly the game's view, 1.3 = 30% wider
++    float pad = 0.0F;
++};
++
+ class TextureRenderer {
+ public:
++    // Fade for the next Draw only (Draw resets it).
++    void SetFade(const EyeFade& fade) { fade_ = fade; }
+     void Initialize(ID3D11Device* device);
+     void Draw(ID3D11DeviceContext* context,
+               ID3D11RenderTargetView* renderTarget,
+@@ -27,6 +40,8 @@ private:
+     Microsoft::WRL::ComPtr<ID3D11VertexShader> vertexShader_;
+     Microsoft::WRL::ComPtr<ID3D11PixelShader> pixelShader_;
+     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
++    Microsoft::WRL::ComPtr<ID3D11Buffer> fadeBuffer_;
++    EyeFade fade_{};
+ };
+ 
+ } // namespace fearvr

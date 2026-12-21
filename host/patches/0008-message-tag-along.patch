@@ -1,0 +1,88 @@
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+index 932dede..3121a18 100644
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1736,8 +1736,53 @@ private:
+     // and the "Return To Play Area" message, both fixed to the headset (VIEW
+     // space), drawn by the runtime over the game picture. Returns how many
+     // layers it added to `out`.
++    // LEGO Hobbit VR: the message panel "tags along": it appears 1.5 m in front of
++    // you at eye height, stays put in the room while you look around a little,
++    // and glides back in front of you when you turn more than 20 degrees away.
++    // Returns false (message then fixed to the headset) without a head pose.
++    bool PlaceMessage(XrPosef& pose) {
++        if (locatedViews_.size() < 2) return false;
++        const XrPosef& l = locatedViews_[0].pose;
++        const XrPosef& r = locatedViews_[1].pose;
++        const XrVector3f head{(l.position.x + r.position.x) * 0.5F, (l.position.y + r.position.y) * 0.5F,
++                              (l.position.z + r.position.z) * 0.5F};
++        const XrQuaternionf& q = l.orientation;
++        // forward = q * (0,0,-1)
++        const float fx = -(2.0F * (q.x * q.z + q.w * q.y));
++        const float fz = -(1.0F - 2.0F * (q.x * q.x + q.y * q.y));
++        if (fx * fx + fz * fz < 1e-4F) return false;  // looking straight up/down: keep the last yaw
++        const float headYaw = std::atan2(-fx, -fz);
++        const auto now = std::chrono::steady_clock::now();
++        float dt = std::chrono::duration<float>(now - msgLast_).count();
++        msgLast_ = now;
++        if (!msgPlaced_) {
++            msgYaw_ = headYaw;
++            msgHead_ = head;
++            msgPlaced_ = true;
++            dt = 0.0F;
++        }
++        dt = (std::min)(dt, 0.1F);
++        float diff = headYaw - msgYaw_;
++        while (diff > 3.14159265F) diff -= 6.2831853F;
++        while (diff < -3.14159265F) diff += 6.2831853F;
++        constexpr float kDeadZone = 0.35F;  // ~20 degrees: small looks don't move it
++        if (std::fabs(diff) > kDeadZone) msgYaw_ += (diff - std::copysign(kDeadZone, diff)) * (std::min)(1.0F, 4.0F * dt);
++        const float k = (std::min)(1.0F, 4.0F * dt);  // follows your head position smoothly
++        msgHead_.x += (head.x - msgHead_.x) * k;
++        msgHead_.y += (head.y - msgHead_.y) * k;
++        msgHead_.z += (head.z - msgHead_.z) * k;
++        const float dist = 1.5F;
++        pose.position = {msgHead_.x - std::sin(msgYaw_) * dist, msgHead_.y - 0.05F,
++                         msgHead_.z - std::cos(msgYaw_) * dist};
++        pose.orientation = {0.0F, std::sin(msgYaw_ * 0.5F), 0.0F, std::cos(msgYaw_ * 0.5F)};
++        return true;
++    }
++
+     std::uint32_t SubmitAwayLayers(XrCompositionLayerQuad* quads, const XrCompositionLayerBaseHeader** out) {
+-        if (awayFrame_ <= 0.002F || viewSpace_ == XR_NULL_HANDLE) return 0;
++        if (awayFrame_ <= 0.002F || viewSpace_ == XR_NULL_HANDLE) {
++            msgPlaced_ = false;  // next time it appears where you look
++            return 0;
++        }
+         if (overlayBlack_.handle == XR_NULL_HANDLE && !CreateOverlay(overlayBlack_, 16, 16)) return 0;
+         if (overlayText_.handle == XR_NULL_HANDLE && !CreateOverlay(overlayText_, 1024, 128)) return 0;
+         const float away = (std::min)(awayFrame_, 1.0F);
+@@ -1754,11 +1799,17 @@ private:
+             q.type = XR_TYPE_COMPOSITION_LAYER_QUAD;
+             q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+             q.space = viewSpace_;
++            XrPosef placed{};
++            const bool world = i == 1 && PlaceMessage(placed);
+             q.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+             q.subImage.swapchain = chains[i]->handle;
+             q.subImage.imageRect = {{0, 0}, {chains[i]->width, chains[i]->height}};
+             q.pose.orientation.w = 1.0F;
+             q.pose.position = {0.0F, 0.0F, i == 0 ? -1.6F : -1.5F};
++            if (world) {  // the black fade stays on your view; the message sits in the room
++                q.space = appSpace_;
++                q.pose = placed;
++            }
+             q.size = i == 0 ? XrExtent2Df{20.0F, 20.0F} : XrExtent2Df{1.0F, 0.125F};
+             out[i] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&q);
+         }
+@@ -2015,6 +2066,10 @@ private:
+     Swapchain overlayText_;
+     float awayFrame_{0.0F};
+     float liveSs_{1.0F};
++    bool msgPlaced_{false};
++    float msgYaw_{0.0F};
++    XrVector3f msgHead_{};
++    std::chrono::steady_clock::time_point msgLast_{};
+     std::chrono::steady_clock::time_point lastSsPoll_{};
+     bool appSpaceFloorRelative_{false};
+     XrEnvironmentBlendMode blendMode_{XR_ENVIRONMENT_BLEND_MODE_OPAQUE};

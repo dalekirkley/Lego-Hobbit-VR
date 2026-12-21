@@ -1,0 +1,149 @@
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1078,6 +1078,7 @@ private:
+ 
+         awayFrame_ = 0.0F;
+         PollSupersampling();
++        PollEyeStep();
+         if (frameState.shouldRender == XR_TRUE) {
+             XrViewLocateInfo locateInfo{XR_TYPE_VIEW_LOCATE_INFO};
+             locateInfo.viewConfigurationType =
+@@ -1308,6 +1309,7 @@ private:
+                 if (nativeStereo) {
+                     monoQuadAnchored_ = false;
+                     monoQuadUseGazeHeightOnNextAnchor_ = false;
++                    SteerRightEyeBuffer();  // BUG-019 test (before the real right picture)
+                     for (std::uint32_t eye = 0; eye < 2; ++eye) {
+                         RenderEye(eye);
+                         projectionViews_[eye].pose =
+@@ -1319,6 +1321,7 @@ private:
+                                 ? submittedFov[eye]
+                                 : imagePose->fov[eye];
+                     }
++                    NoteEyePhase();
+                     layer.space = appSpace_;
+                     layer.viewCount =
+                         static_cast<std::uint32_t>(
+@@ -1330,6 +1333,7 @@ private:
+                             &layer);
+                 } else {
+                     RenderEye(FEARVR_EYE_LEFT);
++                    stereoLast_ = false;  // only the left eye's pictures move on now
+                     const bool showingStartupSplash =
+                         startupSplash_.View() != nullptr &&
+                         (!ipcBridge_ ||
+@@ -1728,6 +1732,7 @@ private:
+             chain = Swapchain{};
+         }
+         liveSs_ = ss;
++        stereoLast_ = false;
+         for (std::uint32_t eye = 0; eye < swapchains_.size(); ++eye) BuildEyeSwapchain(eye, liveSs_);
+         logger_.Write("INFO", "lhobvr_supersampling_live",
+                       "eye swapchains rebuilt: " + std::to_string(swapchains_[0].width) + "x" +
+@@ -2011,6 +2016,82 @@ private:
+         std::fclose(f);
+     }
+ 
++    // LEGO Hobbit VR (BUG-019): each eye has its own ring of pictures (usually 3).
++    // In flat/pause frames only the left ring moves on, so after a pause the two
++    // rings are at a random step from each other. Measured here, and with
++    // vr.right_eye_buffer_step (the mod writes lhobvr-eyestep.txt) the right ring
++    // is moved on by one spare picture per frame until it is at that step.
++    void PollEyeStep() {
++        const auto now = std::chrono::steady_clock::now();
++        if (now - lastEyeStepPoll_ < std::chrono::milliseconds(300)) return;
++        lastEyeStepPoll_ = now;
++        wchar_t path[MAX_PATH];
++        const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
++        if (n == 0 || n >= MAX_PATH) return;
++        wchar_t* slash = wcsrchr(path, L'\\');
++        if (!slash) return;
++        wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"lhobvr-eyestep.txt");
++        int step = -1;
++        FILE* f = nullptr;
++        if (_wfopen_s(&f, path, L"r") == 0 && f) {
++            if (fscanf_s(f, "%d", &step) != 1 || step < -1 || step > 7) step = -1;
++            std::fclose(f);
++        }
++        if (step == eyeStep_) return;
++        eyeStep_ = step;
++        logger_.Write("INFO", "lhobvr_eye_step",
++                      step < 0 ? std::string("right eye pictures left as they come")
++                               : "right eye pictures kept " + std::to_string(step) + " step(s) after the left eye's");
++    }
++
++    std::uint32_t EyePhase() const {
++        const std::uint32_t n = static_cast<std::uint32_t>(swapchains_[0].images.size());
++        if (n == 0 || swapchains_.size() < 2 || swapchains_[1].images.size() != n) return 99;
++        return (lastImageIndex_[1] + n - lastImageIndex_[0] % n) % n;
++    }
++
++    void SteerRightEyeBuffer() {
++        if (!stereoLast_ || eyeStep_ < 0) return;
++        const std::uint32_t phase = EyePhase();
++        const std::uint32_t n = static_cast<std::uint32_t>(swapchains_[0].images.size());
++        if (phase == 99 || phase == static_cast<std::uint32_t>(eyeStep_) % n) return;
++        Swapchain& chain = swapchains_.at(FEARVR_EYE_RIGHT);
++        XrSwapchainImageAcquireInfo acquireInfo{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
++        std::uint32_t index = 0;
++        if (XR_FAILED(xrAcquireSwapchainImage(chain.handle, &acquireInfo, &index))) return;
++        XrSwapchainImageWaitInfo waitInfo{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
++        waitInfo.timeout = 1'000'000'000;
++        xrWaitSwapchainImage(chain.handle, &waitInfo);
++        XrSwapchainImageReleaseInfo releaseInfo{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
++        xrReleaseSwapchainImage(chain.handle, &releaseInfo);
++        lastImageIndex_[FEARVR_EYE_RIGHT] = index;
++        ++eyeStepsTaken_;
++    }
++
++    void NoteEyePhase() {
++        const std::uint32_t phase = EyePhase();
++        if (!stereoLast_) {
++            logger_.Write("INFO", "lhobvr_eye_phase",
++                          "3D view back: right eye pictures are " + std::to_string(phase) +
++                              " step(s) after the left eye's (left " + std::to_string(lastImageIndex_[0]) +
++                              ", right " + std::to_string(lastImageIndex_[1]) + " of " +
++                              std::to_string(swapchains_[0].images.size()) + ")");
++        }
++        stereoLast_ = true;
++        ++phaseCount_[(std::min)(phase, 3U)];
++        if (++phaseFrames_ >= 720) {
++            logger_.Write("INFO", "lhobvr_eye_phase",
++                          "last 720 3D frames by step: 0=" + std::to_string(phaseCount_[0]) +
++                              " 1=" + std::to_string(phaseCount_[1]) + " 2=" + std::to_string(phaseCount_[2]) +
++                              " other=" + std::to_string(phaseCount_[3]) +
++                              "; spare right pictures used " + std::to_string(eyeStepsTaken_) +
++                              "; setting " + std::to_string(eyeStep_));
++            phaseFrames_ = 0;
++            phaseCount_ = {};
++            eyeStepsTaken_ = 0;
++        }
++    }
++
+     void RenderEye(std::uint32_t eye) {
+         const auto renderStart = std::chrono::steady_clock::now();
+         RenderEyeInner(eye);
+@@ -2034,6 +2115,7 @@ private:
+                 xrAcquireSwapchainImage(swapchain.handle, &acquireInfo,
+                                         &imageIndex),
+                 "xrAcquireSwapchainImage");
++        if (eye < 2) lastImageIndex_[eye] = imageIndex;
+ 
+         // Dieses Warten ist fremde Zeit: Es haengt daran, wann der Kompositor
+         // das Bild freigibt, nicht an unserer Arbeit. Getrennt gemessen,
+@@ -2294,6 +2376,14 @@ private:
+     XrPosef monoQuadPose_{{0.0F, 0.0F, 0.0F, 1.0F},
+                          {0.0F, 0.0F, -2.0F}};
+     bool exitRequested_{false};
++    // BUG-019 (eye picture rings)
++    std::chrono::steady_clock::time_point lastEyeStepPoll_{};
++    int eyeStep_{-1};
++    std::array<std::uint32_t, 2> lastImageIndex_{};
++    std::array<std::uint32_t, 4> phaseCount_{};
++    std::uint32_t phaseFrames_{0};
++    std::uint32_t eyeStepsTaken_{0};
++    bool stereoLast_{false};
+ };
+ 
+ } // namespace

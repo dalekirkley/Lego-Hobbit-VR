@@ -5,6 +5,8 @@
 //   3. Game exe not a known build and core.allow_unknown_exe = false    -> Passthrough
 // Otherwise Active. Passthrough still logs, so we can always see why.
 #include "core/entry.h"
+#include "core/game_settings.h"
+#include "vr/xr_bridge.h"
 #include "core/test_profile.h"
 
 #include <MinHook.h>
@@ -89,6 +91,7 @@ void Start() {
 
     live_config::Start(g_dir + L"\\lhobvr.ini");
     test_profile::LogResult();
+    game_settings::LogResult();
     const auto cfg = live_config::Get();
     crash_log::Install();
 
@@ -123,6 +126,7 @@ std::wstring ModDir() { return g_dir; }
 
 void Shutdown() {
     LOG_I("unloading");
+    xr_bridge::Shutdown();
     live_config::Stop();
 }
 

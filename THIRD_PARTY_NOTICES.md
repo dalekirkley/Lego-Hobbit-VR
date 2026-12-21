@@ -1,6 +1,6 @@
 # Third-party notices
 
-Since Stage 0 this repository contains code from the Harry Potter mod, two parts of it adapted from F.E.A.R. VR (`src/core/exports.cpp`, `src/core/system_d3d9.cpp`). MinHook is built into the DLL; its source is not stored here. The OpenXR SDK is planned, not used yet. No game files are included or redistributed.
+Since Stage 0 this repository contains code from the Harry Potter mod, two parts of it adapted from F.E.A.R. VR (`src/core/exports.cpp`, `src/core/system_d3d9.cpp`). Since Stage 2 the 64-bit headset program (`lhobvr-host.exe`) is built from fear-vr's host at the pinned commit with the patches in `host/patches/` (Harry Potter's, renamed for The Hobbit; same MIT licence), against the OpenXR SDK; the mod uses fear-vr's shared-memory protocol header, and its bridge (`src/vr/xr_bridge.cpp`) is Harry Potter's, written against that protocol. MinHook, fear-vr and the OpenXR SDK are fetched into `third_party/` at the pinned versions and are not stored here. No game files are included or redistributed.
 
 | Project | Licence | Use | Pinned version |
 |---|---|---|---|

@@ -23,6 +23,10 @@ bool TargetWorld(float out[16]);
 // The main camera's lens, from its projection matrix at record +0x100:
 // vertical FOV in radians and picture height/width. False if not readable.
 bool MainCameraLens(float& fovV, float& hOverW);
+// The main record's own lens (before the headset's): +0x340 / +0x348.
+bool GameLens(float& fovV, float& hOverW);
+unsigned EyeCamerasLastFrame();  // records given a headset eye's camera last frame
+unsigned CameraThread();         // thread id that builds camera records (0 = none yet)
 void OnPresent();           // once per frame, from Present
 
 // Pure rule, unit-tested: a HUD camera (3D icons on the HUD) has an unrotated

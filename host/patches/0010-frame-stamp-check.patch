@@ -1,0 +1,112 @@
+diff --git a/src/host64/ipc_bridge.cpp b/src/host64/ipc_bridge.cpp
+index e5285d0..6bf6bae 100644
+--- a/src/host64/ipc_bridge.cpp	
++++ b/src/host64/ipc_bridge.cpp
+@@ -5,6 +5,7 @@
+ #include <chrono>
+ #include <cstdint>
+ #include <cstring>
++#include <cstdlib>
+ #include <sstream>
+ #include <utility>
+ 
+@@ -412,6 +413,31 @@ bool IpcBridge::ConsumeLatestPair() {
+         context_->CopyResource(privateEye_[eye].texture.Get(),
+                                pending_->source[eye].Get());
+     }
++    {   // LEGO Hobbit VR (patch 0010): read the stamp pixel of what we just copied
++        CheckStamps();
++        const int r = stampHead_;
++        bool ok = true;
++        for (std::uint32_t eye = 0; eye < 2 && ok; ++eye) {
++            if (!stampTex_[eye][r]) {
++                D3D11_TEXTURE2D_DESC d{};
++                privateEye_[eye].texture->GetDesc(&d);
++                D3D11_TEXTURE2D_DESC st{};
++                st.Width = 1, st.Height = 1, st.MipLevels = 1, st.ArraySize = 1, st.Format = d.Format;
++                st.SampleDesc.Count = 1, st.Usage = D3D11_USAGE_STAGING, st.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
++                ok = SUCCEEDED(device_->CreateTexture2D(&st, nullptr, stampTex_[eye][r].GetAddressOf()));
++            }
++            if (ok) {
++                const D3D11_BOX box{0, 0, 0, 1, 1, 1};
++                context_->CopySubresourceRegion(stampTex_[eye][r].Get(), 0, 0, 0, 0, privateEye_[eye].texture.Get(), 0, &box);
++            }
++        }
++        if (ok) {
++            stampExpect_[r] = frameId;
++            stampSlot_[r] = slotIndex;
++            stampUsed_[r] = true;
++            stampHead_ = (r + 1) % kStampRing;
++        }
++    }
+     if (!pending_->completion) {
+         D3D11_QUERY_DESC queryDescription{};
+         queryDescription.Query = D3D11_QUERY_EVENT;
+@@ -459,6 +485,44 @@ bool IpcBridge::ConsumeLatestPair() {
+     return true;
+ }
+ 
++void IpcBridge::CheckStamps() {
++    // the oldest ring entry (written kStampRing pairs ago) is surely finished
++    const int r = stampHead_;
++    if (!stampUsed_[r]) return;
++    stampUsed_[r] = false;
++    for (int eye = 0; eye < 2; ++eye) {
++        D3D11_MAPPED_SUBRESOURCE m{};
++        if (!stampTex_[eye][r] || FAILED(context_->Map(stampTex_[eye][r].Get(), 0, D3D11_MAP_READ, 0, &m))) continue;
++        const std::uint32_t px = *static_cast<const std::uint32_t*>(m.pData);
++        context_->Unmap(stampTex_[eye][r].Get(), 0);
++        if ((px >> 24) != 0xA5) {  // not stamped (stamp off, or a flat-screen frame)
++            ++stampOff_[eye];
++            continue;
++        }
++        ++stampChecked_[eye];
++        const std::int64_t got = static_cast<std::int64_t>(px & 0xFFFFFF);
++        const std::int64_t want = static_cast<std::int64_t>(stampExpect_[r] & 0xFFFFFF);
++        if (got != want) {
++            ++stampBad_[eye];
++            ++stampBadSlot_[eye][stampSlot_[r] & 3];
++            const std::int64_t d = want - got;
++            if (std::llabs(d) > std::llabs(stampWorst_[eye])) stampWorst_[eye] = d;
++        }
++    }
++    if ((stampChecked_[0] + stampChecked_[1] + stampOff_[0] + stampOff_[1]) >= 1440) {
++        std::ostringstream message;
++        for (int eye = 0; eye < 2; ++eye) {
++            message << (eye ? " | right" : "left") << " checked=" << stampChecked_[eye] << " wrong=" << stampBad_[eye]
++                    << " (slots " << stampBadSlot_[eye][0] << "/" << stampBadSlot_[eye][1] << "/" << stampBadSlot_[eye][2]
++                    << ") worst_frames_behind=" << stampWorst_[eye] << " unstamped=" << stampOff_[eye];
++            stampChecked_[eye] = stampBad_[eye] = stampOff_[eye] = 0;
++            stampWorst_[eye] = 0;
++            for (auto& b : stampBadSlot_[eye]) b = 0;
++        }
++        log_("INFO", "lhobvr_stamp", message.str());
++    }
++}
++
+ bool IpcBridge::FinishPendingCopy() {
+     if (!pending_->active) {
+         return true;
+diff --git a/src/host64/ipc_bridge.h b/src/host64/ipc_bridge.h
+index 4002bd6..14f1186 100644
+--- a/src/host64/ipc_bridge.h	
++++ b/src/host64/ipc_bridge.h
+@@ -114,6 +114,18 @@ private:
+     std::uint64_t latestGeneration_{0};
+     std::uint64_t lastHapticRequestId_{0};
+     std::uint64_t consumedFrames_{0};
++    // LEGO Hobbit VR (patch 0010, BUG-019): the mod stamps each eye picture's
++    // top-left pixel with the pair's frame number; read back a few frames later
++    // and compared, per eye and slot, to catch an eye showing an older picture.
++    static constexpr int kStampRing = 4;
++    Microsoft::WRL::ComPtr<ID3D11Texture2D> stampTex_[2][kStampRing];
++    std::uint64_t stampExpect_[kStampRing]{};
++    std::uint32_t stampSlot_[kStampRing]{};
++    bool stampUsed_[kStampRing]{};
++    int stampHead_{0};
++    std::uint64_t stampChecked_[2]{}, stampBad_[2]{}, stampBadSlot_[2][4]{}, stampOff_[2]{};
++    std::int64_t stampWorst_[2]{};
++    void CheckStamps();
+     BridgeCopyStats copyStats_{};
+     std::uint32_t consecutiveOpenFailures_{0};
+     bool gameConnected_{false};

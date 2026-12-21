@@ -18,6 +18,8 @@ add_compile_options(/W4 /utf-8 /permissive-)
 
 # --- settings table generated from config/schema.json ---
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# fear-vr (MIT, pinned): our patches go on before anything uses its headers
+include(${CMAKE_SOURCE_DIR}/cmake/fearvr_patches.cmake)
 set(SCHEMA_JSON ${CMAKE_SOURCE_DIR}/config/schema.json)
 set(SCHEMA_GEN ${CMAKE_BINARY_DIR}/gen/schema_gen.h)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/gen)
@@ -43,6 +45,7 @@ target_compile_options(minhook PRIVATE /W0)
 add_library(lhobvr_core STATIC
   src/core/config.cpp
   src/core/fake_cloud.cpp
+  src/core/pcconfig.cpp
   src/core/version_check.cpp
   src/input/press_script.cpp)
 add_dependencies(lhobvr_core schema_gen)
@@ -57,6 +60,8 @@ add_library(lhobvr_d3d9 SHARED
   src/core/system_d3d9.cpp
   src/core/config_live.cpp
   src/core/test_profile.cpp
+  src/core/game_settings.cpp
+  src/core/time_scale.cpp
   src/core/d3d9.def
   src/diagnostics/log.cpp
   src/diagnostics/crash_log.cpp
@@ -65,7 +70,13 @@ add_library(lhobvr_d3d9 SHARED
   src/diagnostics/mem_scan.cpp
   src/input/xinput_hook.cpp
   src/render/d3d9_hooks.cpp
-  src/render/camera_hook.cpp)
+  src/render/camera_hook.cpp
+  src/render/ex_pools.cpp
+  src/render/stereo_view.cpp
+  src/vr/xr_bridge.cpp)
+# fear-vr's shared IPC contract (MIT, pinned checkout) - the 64-bit host is
+# built from the same headers (host/CMakeLists.txt).
+target_include_directories(lhobvr_d3d9 PRIVATE ${CMAKE_SOURCE_DIR}/third_party/fear-vr/src/common)
 target_link_libraries(lhobvr_d3d9 PRIVATE lhobvr_core minhook)
 set_target_properties(lhobvr_d3d9 PROPERTIES OUTPUT_NAME d3d9 PREFIX "")
 # Safe exception handlers are incompatible with naked asm stubs only if they
