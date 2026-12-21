@@ -175,6 +175,13 @@
       "label": "Supersampling: x SteamVR's recommended size",
       "stage": 2
     },
+    "perf.no_loading_cap": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Skip the game's 60 fps cap (startup screens and loading), which halves the headset's rate (D-019)",
+      "stage": 2
+    },
     "render.no_motion_blur": {
       "type": "bool",
       "default": true,

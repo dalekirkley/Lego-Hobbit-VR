@@ -1,4 +1,5 @@
 ﻿#include "vr/xr_bridge.h"
+#include "diagnostics/sleep_watch.h"
 
 #include <vector>
 #include <windows.h>
@@ -858,7 +859,7 @@ struct PresentTimer {
         g_lastGameMs = g_leaveTick.QuadPart ? QpcMs(g_leaveTick, enter) : 0.0;
         g_gameMs += g_lastGameMs;
         ex_pools::TakeFrame(g_lastCreates, g_lastCreateMs, g_lastLockMs);
-        g_lastSlept = 0.0;
+        g_lastSlept = sleep_watch::TakeSleptMs();  // Harry Potter's sleep watch
         ++g_presents;
     }
     ~PresentTimer() {

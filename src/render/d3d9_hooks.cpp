@@ -17,6 +17,8 @@
 #include <cstring>
 
 #include "core/config.h"
+#include "diagnostics/sleep_watch.h"
+#include "core/load_cap.h"
 #include "core/entry.h"
 #include "core/status.h"
 #include "core/game_settings.h"
@@ -354,6 +356,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         lhobvr::mem_scan::DrawPointMarker(dev);  // shows in frame grabs on purpose
     }
     lhobvr::vignette::OnPresent(dev);    // comfort vignette, before the shot and the eye copy (Harry Potter)
+    lhobvr::load_cap::OnPresent();       // perf.no_loading_cap, live
     lhobvr::osd::OnPresent(dev);         // view-window readout (Harry Potter)
     lhobvr::vr_options::OnPresent(dev);  // VR Options rows while open (hold View)
     lhobvr::frame_grab::OnPresent(dev);  // before the marker: a clean picture of the game
@@ -536,6 +539,8 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         lhobvr::camera_hook::Install();
         lhobvr::vr_options::Install();  // "VR Options" line in the pause menu (ui.vr_options)
         lhobvr::time_scale::Install();
+        lhobvr::sleep_watch::Install();
+        lhobvr::load_cap::Install();     // the game's 60 fps cap (perf.no_loading_cap)  // who makes the drawing thread sleep (Harry Potter)
         if (VrOn()) lhobvr::xr_bridge::OnDeviceCreated(*out);  // only in the game, not the test programs
         ShowGameWindow(pp && pp->hDeviceWindow ? pp->hDeviceWindow : focus, pp);
         lhobvr::crash_log::Install();
