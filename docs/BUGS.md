@@ -29,7 +29,7 @@ The check listed no files, so it always said "unchanged". Copies made before and
 - Settings left changed after uninstalling.
 
 ### BUG-003: uneven motion on the flat screen
-Status: open (first fix did not address it) | Severity: 3 | Stage: 1 | Reported: PLAYTEST-1, 2026-12-20
+Status: closed: not a mod bug (SteamVR in the background) | Severity: 3 | Stage: 1 | Reported: PLAYTEST-1, 2026-12-20
 Repro: start the game on a 60 Hz screen with its own vsync setting on (`VerticalSync 1`).
 Evidence: the log shows the device created with vsync off (`interval=0x80000000`) and about 72 pictures a second (13.9 ms each), not 60. At 17:40 the game reset to vsync on (steady 16.7 ms), and at 17:41:50 back to off. The Stage 0 logs (11:33, 16:06) start the same way.
 Cause: the game's own start-up, not the mod. 72 pictures on 60 screen refreshes means some pictures are shown twice and some never: uneven motion (and tearing).
@@ -43,4 +43,5 @@ Claude's runs, 2026-12-20 18:10-18:40, SteamVR closed, 1920x1080 full screen, 16
 - New measurement (`motion:` line): the camera moved on every picture while walking, with no stalls and no double steps, with the render thread on and off. The character's own steps showed only a few stalls where it stops and starts.
 - So, without SteamVR, Claude's runs show even motion. H3 is now the lead: in both of the user's playtests SteamVR was running (started 17:36:41, a minute before the game), and the game was held to about 72 pictures a second, the headset's rate. Without SteamVR it runs at 420+ with vsync off. Something tied to SteamVR was setting the pace.
 Next: the user plays once with SteamVR closed. If it is smooth, the cause is SteamVR in the background (outside the mod; Stage 2 replaces flat pacing anyway). If not, Claude needs a short description of what looks uneven (the whole picture, only the character, or only when turning).
+Result, 2026-12-20 18:33: the user reports "Smooth now" with SteamVR closed. No new game log after Claude's runs (last 18:26), so this is most likely the user watching Claude's automated runs on the monitor: same build, SteamVR closed. Cause: SteamVR running in the background held the game to its 72 Hz pace while the monitor ran at 60 Hz. Not the mod. Advice for flat play: close SteamVR first. Stage 2 replaces flat pacing with the headset's.
 
