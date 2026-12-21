@@ -60,6 +60,16 @@ Result (Claude, 2026-12-20): H1 true, at record +0x340 (vertical FOV) and +0x348
 - [ ] World size believable (PLAYTEST-2 item 7); memory stays safely under the 32-bit limit (2,626 MB free in Claude's run)
 Gate: PLAYTEST-2, the first headset test. Nausea warning first.
 
+### Port everything from Harry Potter (D-013, the user's direction 2026-12-20)
+Every Harry Potter part The Hobbit lacks, in this order. "Re-find" means it uses Harry Potter's memory addresses, which must be found again in The Hobbit (read from the running game, as for the lens).
+- [x] Controllers as a gamepad, recentre, hand swap, input log (BUG-007)
+- [ ] Views: table-top + game-camera view, view box fade, free camera, Return To Play Area (`tabletop`, `view_align`, `vignette`, `osd`): replaces Stage 2's slimmer `stereo_view`; 1 address to re-find
+- [ ] Cutscenes on a flat screen, cutscene fast-forward (`cutscene_ff`)
+- [ ] HUD panel (`hud_panel`): 5 addresses to re-find
+- [ ] VR Options in the game's pause menu (`vr_options`) and the game's own font (`game_font`): 9 addresses to re-find
+- [ ] Shader stutter fix (`shader_pairs`, `shader_rules`), loading cap (`load_cap`, 3 addresses), effects survey and stutter probes (`recon`, `ctab`, `target_ring`, `motion_blur`, `watch`, `sleep_watch`, `hitch_probe`, `ex_survey`)
+- Not ported: `portraits` (Hogwarts' moving paintings) and `collision_guard` (a fix for one Harry Potter crash); only if The Hobbit shows the same problem.
+
 ### Stage 3: controllers
 - [ ] Steam Frame controllers as a gamepad, hand swap, rumble, menu mode
 Gate: PLAYTEST-3.
