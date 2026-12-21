@@ -130,3 +130,13 @@ Status: fix built | Severity: 3 | Stage: 2 | Reported: PLAYTEST-2D, 2026-12-21 (
 Checked: the right pictures reach the right eyes, as a pair, at the same moment (frame stamps: 720 of 720 pairs checked, 0 wrong; eye order step 0 for 720 of 720). But the game draws each eye as its own game frame, so the right eye shows the game ~7 ms later than the left (clock steps 4.5-10 ms, ~1,440 per 10 s). The game camera follows your character, so while moving it was in a slightly different place for each eye: the whole scene got a little false depth.
 Result (13:53 run): you, "not gone" - see D-020.
 Fix (vr.pair_same_moment, default on, live): both eyes of a pair use the camera (game-camera view) or table position (table view) of the pair's first eye, except across a camera cut - the same thing the 3D movie screen already did. Characters that move still differ by ~7 ms of their own movement; making the game draw both eyes at one game moment would need uneven game time steps, which crashed Harry Potter (its BUG-010).
+
+### BUG-015: cutscenes and the intro judder - the game's own motion is uneven
+Status: open, cause suspected | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2D, 2026-12-21 (BUG-013 follow-up)
+You (15:07 run): "makes no difference either way [Eyes Same Moment], and intro judder, cutscene judder, and intermittent in game movement judder are all present with either setting". So hypothesis 5 (BUG-014 eye offset) is not the cause of the judder.
+Evidence, 15:07 run, with game time stepping evenly (6.2-7.1 ms per picture, timed by the headset):
+- Intro and story cutscenes: the camera AND the characters change their step size by more than 1.7x from one picture to the next on 205-234 of every 300 pictures (spread 39-78%). The game's own cutscene motion is uneven, not the mod's clock.
+- Gameplay: steady walking is even (0 uneven steps, spread 1-8%). The occasional judder lines up with headset frames the game missed (display time jumping 20-34 ms a few times per 10 s).
+- Flat screen, no headset, uncapped (~480 pictures/s, 15:16): the intro camera stops moving for a moment about 100 times a second - a fixed ~10 ms rhythm.
+Hypothesis: cutscenes and the intro follow the sound's playback position (the game uses XAudio2 2.7). That position moves in 10 ms chunks, so at 144 pictures a second each picture gets one chunk or two - uneven steps. On a 60 Hz monitor it hides better.
+Next (needs your go-ahead, research): find what the game reads for cutscene time and smooth it.
