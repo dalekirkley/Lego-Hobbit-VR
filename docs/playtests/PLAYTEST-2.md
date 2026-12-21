@@ -27,7 +27,7 @@
 | # | Do this | You should see | Result |
 |---|---|---|---|
 | 1 | Sit down, put the headset on, and start **LEGO The Hobbit** from your Steam library (in the headset, or click it on the PC first). | After a few seconds a **flat screen** floats in front of you with the logos and then the title. | |
-| 2 | If the game ignores your gamepad, click the game window on the PC once. | The game responds. Tell me if you needed this. | |
+| 2 | Press a button on your gamepad. If nothing happens: open the SteamVR menu (Steam button), choose **Desktop**, and click the game window once. | The game responds. Tell me if you needed the click. (This failed on the first try, BUG-005: the game window was hidden. It now shows on your monitor.) | |
 | 3 | **Load Game → slot 3** (the save from PLAYTEST-1). Please don't load slots 1 or 2: the game autosaves into whichever slot you load. | The loading screens show on the flat screen or in 3D. Either is fine; note which. | |
 | 4 | Once you control a character, sit still and look straight ahead. | The scene in **3D**, seen from just behind the character like the normal game view, horizon level. Both eyes agree: no double image. | |
 | 5 | Slowly lean left, right, forward and back, and turn your head. | The world **stays still** while your head moves in it, 1:1 with your head. | |
@@ -43,6 +43,7 @@
 
 When you're done, say "PLAYTEST-2 done", plus your answers to items 8, 12 and 13 and anything that looked wrong.
 
-**If something goes wrong:** take the headset off first. To switch the mod off yourself, put an empty text file named `lhobvr_safe_mode.txt` in the game folder. The game then starts flat, with your own settings back.
+**If something goes wrong:** take the headset off first. To quit a game that won't respond, click its window on the PC and press **Alt+F4**. To switch the mod off yourself, put an empty text file named `lhobvr_safe_mode.txt` in the game folder. The game then starts flat, with your own settings back.
 
 ## Results
+**2026-12-20, first try (19:54-19:59):** stopped at item 2. The picture reached the headset in 3D, but neither the gamepad nor the controllers worked, and there was no game window to click, so the game had to be force-quit. Cause: the game window was hidden (BUG-005, sev-1). Fixed: the window now shows on the monitor and comes to the front. Try again from item 1.

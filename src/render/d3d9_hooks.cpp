@@ -164,6 +164,73 @@ bool VrOn() {
     return lhobvr::live_config::Get()->GetBool("features.vr_enabled") && lhobvr::game_settings::InGame();
 }
 
+// The game believes it runs full screen, where Direct3D shows its window. When
+// the mod switches the device to a window (VR, render.force_windowed) nobody
+// shows it: the window stays hidden, so it never gets keyboard or gamepad focus
+// (Steam Input sends the pad only to the window in front) and cannot be
+// clicked (BUG-005). vr.show_game_window shows it, fits it on its monitor at
+// the picture's shape (the picture itself stays full size) and brings it to the
+// front.
+bool g_madeWindowed = false;
+HWND g_gameWnd = nullptr;
+int g_frontState = -1;  // -1 unknown, 0 not in front, 1 in front
+
+void ShowGameWindow(HWND wnd, const D3DPRESENT_PARAMETERS* pp) {
+    if (!wnd || !pp || !g_madeWindowed) return;
+    g_gameWnd = wnd;
+    if (!lhobvr::live_config::Get()->GetBool("vr.show_game_window")) {
+        LOG_I("vr.show_game_window off: the game window stays %s", IsWindowVisible(wnd) ? "as the game left it" : "hidden");
+        return;
+    }
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromWindow(wnd, MONITOR_DEFAULTTOPRIMARY), &mi);
+    const RECT work = mi.rcWork;
+    const LONG style = GetWindowLongW(wnd, GWL_STYLE), exStyle = GetWindowLongW(wnd, GWL_EXSTYLE);
+    RECT frame{0, 0, 0, 0};
+    AdjustWindowRectEx(&frame, static_cast<DWORD>(style), FALSE, static_cast<DWORD>(exStyle));
+    const double maxW = 0.9 * (work.right - work.left) - (frame.right - frame.left);
+    const double maxH = 0.9 * (work.bottom - work.top) - (frame.bottom - frame.top);
+    const double aspect = pp->BackBufferHeight ? double(pp->BackBufferWidth) / pp->BackBufferHeight : 16.0 / 9.0;
+    int cw = int(maxW), ch = int(maxW / aspect);
+    if (ch > maxH) ch = int(maxH), cw = int(maxH * aspect);
+    const int ww = cw + (frame.right - frame.left), wh = ch + (frame.bottom - frame.top);
+    const int x = work.left + ((work.right - work.left) - ww) / 2, y = work.top + ((work.bottom - work.top) - wh) / 2;
+    SetWindowPos(wnd, HWND_TOP, x, y, ww, wh, SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+    ShowWindow(wnd, SW_SHOWNORMAL);
+    bool front = SetForegroundWindow(wnd) != FALSE;
+    if (!front) {  // Windows refuses unless our thread shares input with the window in front
+        const DWORD fg = GetWindowThreadProcessId(GetForegroundWindow(), nullptr), me = GetCurrentThreadId();
+        if (fg && fg != me && AttachThreadInput(me, fg, TRUE)) {
+            BringWindowToTop(wnd);
+            front = SetForegroundWindow(wnd) != FALSE;
+            AttachThreadInput(me, fg, FALSE);
+        }
+    }
+    LOG_I("vr.show_game_window: game window shown at %d,%d %dx%d on the monitor; brought to the front: %s", x, y, ww, wh,
+          front ? "yes" : "no (Windows refused - click it once)");
+}
+
+// Logs when the game window gains or loses the front: without it, the gamepad
+// (through Steam Input) and keyboard do not reach the game.
+void WatchFront() {
+    static unsigned n = 0;
+    if (!g_gameWnd || (++n % 30) != 0) return;
+    const HWND fg = GetForegroundWindow();
+    const int now = (fg == g_gameWnd) ? 1 : 0;
+    if (now == g_frontState) return;
+    g_frontState = now;
+    if (now) {
+        LOG_I("game window is in front (gamepad and keyboard reach the game)");
+    } else {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(fg, &pid);
+        wchar_t cls[64] = L"";
+        if (fg) GetClassNameW(fg, cls, 64);
+        LOG_W("game window is NOT in front (front: process %lu, class %ls) - gamepad and keyboard may not reach the game",
+              pid, cls);
+    }
+}
+
 void ApplyOverrides(D3DPRESENT_PARAMETERS* pp) {
     if (!pp) return;
     const auto cfg = lhobvr::live_config::Get();
@@ -175,6 +242,7 @@ void ApplyOverrides(D3DPRESENT_PARAMETERS* pp) {
         unsigned vw = 0, vh = 0;
         if (lhobvr::game_settings::VrPictureSize(vw, vh)) {
             if (!pp->Windowed) LOG_I("VR: device switched to a window (headset picture %ux%u is not a monitor size)", vw, vh);
+            if (!pp->Windowed) g_madeWindowed = true;
             pp->Windowed = TRUE;
             pp->FullScreen_RefreshRateInHz = 0;
             if (pp->BackBufferWidth != vw || pp->BackBufferHeight != vh)
@@ -183,6 +251,7 @@ void ApplyOverrides(D3DPRESENT_PARAMETERS* pp) {
             return;
         }
         if (cfg->GetBool("render.force_windowed") && !pp->Windowed) {
+            g_madeWindowed = true;
             pp->Windowed = TRUE;
             pp->FullScreen_RefreshRateInHz = 0;
             LOG_I("render.force_windowed: device switched to a window");
@@ -277,6 +346,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhobvr::frame_grab::OnPresent(dev, true);
     lhobvr::xinput_hook::OnPresent();
     lhobvr::camera_hook::OnPresent();
+    WatchFront();
     lhobvr::stereo_view::OnPresent();    // after the bridge: the camera for the next frame's eye
     lhobvr::time_scale::OnPresent();
     {   // the eye a frame is drawn for is set here, on the Present thread; the
@@ -328,6 +398,7 @@ HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS
     const HRESULT hr = g_realReset(dev, pp);
     LOG_I("Reset -> 0x%08lX%s", hr, (FAILED(hr) && g_deviceIsEx) ? " (D3D9Ex: a mode change needs every DEFAULT resource released)" : "");
     if (SUCCEEDED(hr) && pp) g_pp = *pp, g_havePP = true;
+    if (SUCCEEDED(hr) && pp) ShowGameWindow(pp->hDeviceWindow ? pp->hDeviceWindow : g_gameWnd, pp);
     return hr;
 }
 
@@ -446,6 +517,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         lhobvr::camera_hook::Install();
         lhobvr::time_scale::Install();
         if (VrOn()) lhobvr::xr_bridge::OnDeviceCreated(*out);  // only in the game, not the test programs
+        ShowGameWindow(pp && pp->hDeviceWindow ? pp->hDeviceWindow : focus, pp);
         lhobvr::crash_log::Install();
     }
     return hr;

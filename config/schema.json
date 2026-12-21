@@ -152,6 +152,13 @@
       "label": "Share eye pictures on the graphics card (needs game restart)",
       "stage": 2
     },
+    "vr.show_game_window": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Show the game window on the monitor and bring it to the front, so the gamepad and keyboard reach the game (needs game restart)",
+      "stage": 2
+    },
     "vr.even_frame_clock": {
       "type": "bool",
       "default": true,

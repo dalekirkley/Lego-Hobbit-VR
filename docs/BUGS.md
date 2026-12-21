@@ -50,3 +50,15 @@ Result, 2026-12-20 18:33: the user reports "Smooth now" with SteamVR closed. No 
 Status: open (later stages) | Severity: 3 | Stage: 2 | Reported: Claude, pretend-headset run, 2026-12-20
 What: in 3D the HUD (minimap, hearts, studs) and menus drawn over a 3D scene (for example "Confirm Load?") are drawn flat at the same spot in both eyes, so they seem very far away and may be hard to focus on. Cutscenes are shown in 3D from their own camera, so a camera cut moves your viewpoint at once.
 Plan: Harry Potter's answers - HUD on a floating panel (Stage 8 here), cutscenes and in-scene menus on the flat screen (cutscene stage). Comfort risk to watch in PLAYTEST-2: look away from a cutscene if a cut feels bad.
+
+### BUG-005: in VR the game ignores the gamepad and its window can't be found
+Status: fixed, waiting for PLAYTEST-2 | Severity: 1 (hard lock: the game had to be force-quit) | Stage: 2 | Reported: PLAYTEST-2, 2026-12-20
+Repro: start the game with VR on. The picture reaches the headset, but neither the gamepad nor the Steam Frame controllers do anything, and there is no game window on the desktop to click.
+Evidence: the game's window (class TTalesWindow) exists but is hidden (no WS_VISIBLE), so the process has no main window. Claude's pretend-headset runs showed the same (`focus_game.ps1`: "game window not found"); its own button presses reached the game anyway because they go through the mod's test input, not through Windows.
+Cause: the game believes it runs full screen, where Direct3D shows its window. The mod switches the device to a window for the headset picture, so nothing shows it. A hidden window never comes to the front, so Steam Input (gamepad, controllers as a gamepad) and the keyboard never reach the game.
+Fix: new setting `vr.show_game_window` (default on). When the mod switches the game to a window, it shows the window, fits it on its monitor at the picture's shape (the headset picture stays full size) and brings it to the front. The log now says when the game window gains or loses the front. Checked by Claude: the window shows and comes to the front; real Enter key presses moved the title screen to the main menu. 58 unit checks and the 11 stand-in game checks pass.
+
+### BUG-006: one camera from another thread when a scene starts (watch)
+Status: open (watch) | Severity: 4 | Stage: 2 | Reported: Claude, 2026-12-20
+What: the check added in Stage 2 fired once at the start of a scene (the opening fly-through, 20:05:35, and once in PLAYTEST-2 at 19:58:43): one camera was built on a thread other than the one that draws. Every other frame came from the drawing thread.
+Likely cause: a loading thread builds one camera before the first frame of a scene; harmless if it is only ever one frame. Watch for: doubled or swapped eyes for an instant when a scene starts.

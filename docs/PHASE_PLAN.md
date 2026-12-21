@@ -1,7 +1,7 @@
 # Phase plan
 
 ## Status: LEGO The Hobbit VR, 2026-12-20
-Mode: agentic | Gate: hard | Stage 2 of 10 built; PLAYTEST-2 (first headset test) waiting on you
+Mode: agentic | Gate: hard | Stage 2 of 10 built; PLAYTEST-2 (first headset test) stopped at item 2 (BUG-005, fixed); second try waiting on you
 
 ✅ Done   Game checked · reuse map · backups · Stage 0: mod loads, marker, safe mode, uninstall, speed (PLAYTEST-0 passed) · Stage 1: the mod holds the game camera and finds the active character (PLAYTEST-1 passed)
 🔧 Built, not yet tested by you   3D picture in the headset from the game camera, with head tracking and the headset's lens; menus on a flat screen; headset picture size; blur effects off in VR → PLAYTEST-2 waiting on you (~20 min, headset)
