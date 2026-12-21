@@ -45,3 +45,16 @@ When you're done, say "PLAYTEST-2B done", plus your answers to items 5, 8 and 12
 **If something goes wrong:** take the headset off first. To quit a game that won't respond, click its window on the PC and press **Alt+F4**. To switch the mod off yourself, put an empty text file named `lhobvr_safe_mode.txt` in the game folder. The game then starts flat, with your own settings back.
 
 ## Results
+2026-12-21, 11:49–11:52 (about 3½ minutes; the session ended early because of the frame rate).
+
+**What you reported:**
+- Bad: very low frame rate in both cutscenes and gameplay. The controllers weren't recognised in the intro. A second, curved screen was visible the whole time, showing the same picture as the VR view.
+- Good: the VR menus and options are visible.
+
+**What the logs show:**
+- The game managed only 25–44 frames a second; your last real headset run (2026-12-20 20:47) managed 144. The headset side dropped to 24–71 of its 72. Almost all of each frame went into handing the picture over (Present: 20–27 ms, against 4–5 ms before).
+- Steam's in-game overlay log says `Starting movie recording at 4408x2480` at 11:49:26. It stopped only briefly, from 11:50:20 to 11:50:25. Steam treated the game as a flat game streamed to the Steam Frame. It copied every full-size (4408×2480) frame to show the game on its own curved screen. That is the second screen, and the copying is what slowed everything. In the Dec 20 runs Steam stopped this within a second (`Clearing capture only gameID`).
+- In the intro SteamVR gave the controllers to that flat-game screen, not to the mod (`SteamVR has not given this game input focus`). They began reaching the game once the 3D view was up.
+- At 11:52 the picture sharpness (supersampling) was raised from 1.0 to 1.5 in VR Options. Claude set it back to 1.0 so the next test compares like with like.
+- Working: the VR Options line in the pause menu opened and closed, cutscene fast-forward switched on and off, and the 3D view and table placement were logged.
+- Items 5, 8, 9 and 11–13 were not reached → BUG-009, BUG-010, BUG-011.

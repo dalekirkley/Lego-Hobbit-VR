@@ -74,3 +74,21 @@ Status: fixed, not yet installed (SteamVR was running) - check at the next heads
 Evidence: twice the same access violation at LEGOHobbit.exe+29459B (reading FFFFFFFF) right after the game asked for a new picture size (3175x1786 on the second try, 3840x2160 on the controller check, right after A on the quit choice). The mod let the game change size under the shared eye pictures.
 Fix: in VR the picture stays the headset's size; the same-size Reset is then skipped on the D3D9Ex device, as at every other Reset.
 Also seen: the headset program enables the Steam Frame controller profile, but SteamVR bound the Touch/Index profiles, so the mod used its generic layout (works; the labelled-button layout of Harry Potter's D-014 is not active). Watch.
+
+### BUG-009: very low frame rate in the headset (PLAYTEST-2B)
+Status: open | Severity: 1 (the playtest had to stop) | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
+What: 25–44 game frames a second (it was 144 on 2026-12-20) in menus, cutscenes and play. The headset side fell to 24–71 of 72. Present took 20–27 ms (it was 4–5).
+Evidence: lhobvr.log 11:49–11:52; Steam `logs/gameoverlay_renderer.7.txt`: "Starting movie recording at 4408x2480" at 11:49:26 (stopped only 11:50:20–25); `streaming_log.txt`: "Streamed game has created a window", capture not cleared (on 2026-12-20 20:47 it was cleared within 1 s).
+Hypothesis: Steam streamed the game to the Steam Frame as a flat game and copied every 4408×2480 frame for it. The game was probably started from the headset's Steam library this time, which sent a "ShowGame" request (vrserver 11:49:08). The new Harry Potter features are probably not the cause: the overlay grabbed frames from the very first frame, before any of them was active.
+Check: start the game from Steam on the PC, then put the headset on (PLAYTEST-2C). If the frame rate is back and the curved screen is gone, the mod fix is to stop Steam from grabbing the frames whatever way the game is started.
+
+### BUG-010: a second, curved screen shows the game the whole time
+Status: open | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
+What: next to the 3D view, a curved flat screen shows the same game picture throughout, including during play.
+Hypothesis: same cause as BUG-009. This is Steam's own screen for a flat game streamed to the Steam Frame, not something the mod draws: the mod sends only flat panels, never a curved one.
+
+### BUG-011: controllers don't work in the intro
+Status: open | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
+What: the controllers did nothing during the intro screens. They worked later in 3D.
+Evidence: lhobvr.log 11:49:27: "VR controllers not reaching the game (SteamVR has not given this game input focus...)"; host log: no controller profile at 19:49:27 UTC.
+Hypothesis: same cause as BUG-009. Steam's flat-game screen held the controllers until the 3D view took over.

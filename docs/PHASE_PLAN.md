@@ -9,8 +9,8 @@ Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) buil
 ⬜ Not started   Installer and the rest of Stages 3-10 checks
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
-🐞 Open bugs   BUG-005 / BUG-008 (sev-1, fixed, need your check) · BUG-004 (sev-3, known limit) · BUG-006 (sev-4, watch)
-▶ Next   You: run PLAYTEST-2B (~25 min, headset; mod installed 2026-12-21). Me: wait for your results.
+🐞 Open bugs   BUG-009 (sev-1, frame rate) · BUG-010, BUG-011 (sev-2, curved screen, intro controllers): one likely cause, Steam streaming the game as a flat game · BUG-005 / BUG-008 (sev-1, fixed, need your check) · BUG-004 (sev-3) · BUG-006 (sev-4)
+▶ Next   You: run PLAYTEST-2C (~5 min, start the game from Steam on the PC). Me: wait; if it confirms the cause, stop Steam grabbing frames from inside the mod.
 
 ---
 
