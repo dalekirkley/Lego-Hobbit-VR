@@ -88,7 +88,7 @@ What: next to the 3D view, a curved flat screen shows the same game picture thro
 Hypothesis: same cause as BUG-009. This is Steam's own screen for a flat game streamed to the Steam Frame, not something the mod draws: the mod sends only flat panels, never a curved one.
 
 ### BUG-011: controllers don't work in the intro
-Status: likely not a mod bug (PLAYTEST-2C: presses reached the game at 12:17:27-41; the game itself stops reading the controller in the opening intro, 12:17:22-47, and the mod's hold-A fast-forward leaves that part out on purpose, carried over from Harry Potter). Open until you decide whether hold-A should speed up the intro too | Severity: 3 | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
+Status: likely not a mod bug (PLAYTEST-2C: presses reached the game at 12:17:27-41; the game itself stops reading the controller in the opening intro, 12:17:22-47, and the mod's hold-A fast-forward leaves that part out on purpose, carried over from Harry Potter). You decided 2026-12-21: leave the intro as it is (no fast-forward) | Status: closed, by your decision | Severity: 3 | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
 What: the controllers did nothing during the intro screens. They worked later in 3D.
 Evidence: lhobvr.log 11:49:27: "VR controllers not reaching the game (SteamVR has not given this game input focus...)"; host log: no controller profile at 19:49:27 UTC.
 Hypothesis: same cause as BUG-009. Steam's flat-game screen held the controllers until the 3D view took over.

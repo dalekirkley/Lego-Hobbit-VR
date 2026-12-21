@@ -9,7 +9,7 @@ Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) buil
 ⬜ Not started   Installer and the rest of Stages 3-10 checks
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
-🐞 Open bugs   BUG-012 (sev-2, judder + flashes of the flat screen in play; fix built) · BUG-009/010 (cause confirmed: start the game from Steam on the PC) · BUG-011 (sev-3, intro can't be skipped: the game's own rule) · BUG-005 / BUG-008 (fixed, need your check) · BUG-004 (sev-3) · BUG-006 (sev-4)
+🐞 Open bugs   BUG-012 (sev-2, judder + flashes of the flat screen in play; fix built) · BUG-009/010 (cause confirmed: start the game from Steam on the PC) · BUG-005 / BUG-008 (fixed, need your check) · BUG-004 (sev-3) · BUG-006 (sev-4)
 ▶ Next   You: close SteamVR so I can install the BUG-012 fix and run a check without the headset. Then a short headset retest.
 
 ---
