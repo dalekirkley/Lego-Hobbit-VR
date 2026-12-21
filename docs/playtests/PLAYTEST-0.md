@@ -23,4 +23,4 @@ When you're done, say "PLAYTEST-0 done" plus anything that looked wrong.
 
 ## Results
 **First try, 2026-12-20:** the user saw no square. BUG-001, fixed. The log shows a run of about 95 seconds with no errors. Slot 1 was saved during it; a copy from just before is in `backups/saves/2026-12-20_112540_before-playtest-0`.
-**Second try:** waiting for the user.
+**Second try, 2026-12-20 (16:06):** passed. The user saw the green square and everything else worked. The log: ACTIVE, the square drawn every frame, no warnings or errors, 60 pictures a second in play. Both real saves are unchanged since the first try.

@@ -6,7 +6,7 @@ A bug stays open until a playtest verifies the fix. State a hypothesis before fi
 Format: `### BUG-NNN: title`, then Status, Severity, Stage, Reported, Repro, Expected, Actual, Evidence, Hypothesis, Fix, Verified.
 
 ### BUG-001: the marker square is invisible
-Status: fixed, waiting for the user to see it | Severity: 2 | Stage: 0 | Reported: PLAYTEST-0, first try, 2026-12-20
+Status: verified (PLAYTEST-0, second try, 2026-12-20) | Severity: 2 | Stage: 0 | Reported: PLAYTEST-0, first try, 2026-12-20
 Repro: start the game with default settings. Expected: blinking green square, top left. Actual: none.
 Evidence: the log counted every square as drawn (`markers=509`), but a picture taken after drawing showed none.
 Cause: the square was drawn with Direct3D's Clear, which is cut off by the game's viewport (letterbox) and scissor. The stand-in game had neither, and Claude had not looked at the square in the real game.

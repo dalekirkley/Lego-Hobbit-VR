@@ -1,16 +1,16 @@
 # Phase plan
 
 ## Status: LEGO The Hobbit VR, 2026-12-20
-Mode: agentic | Gate: hard | Stage 0 of 10, square fixed, waiting for PLAYTEST-0 again
+Mode: agentic | Gate: hard | Stage 0 passed; Stage 1 (camera) next, not started
 
-✅ Done   Game checked · reuse map · backups of game files, settings and your two finished saves
-🔧 Built, not yet tested by you   Mod loads in the game, marker, safe mode, uninstall → PLAYTEST-0
-🚧 In progress   Nothing: waiting for your test
+✅ Done   Game checked · reuse map · backups · Stage 0: mod loads in the game, marker, safe mode, uninstall, speed measured (PLAYTEST-0 passed)
+🔧 Built, not yet tested by you   Nothing
+🚧 In progress   Nothing: Stage 1 waits for your go-ahead
 ⬜ Not started   Camera · 3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
 ❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
 ❓ Need from you   Q-002 GitHub repo link (needed only for uploading) · Q-003 Steam update setting
-🐞 Open bugs   BUG-001 (square not visible): fixed, needs your eyes
-▶ Next   You: PLAYTEST-0 (about 10 minutes, no headset). Me: wait for the result.
+🐞 Open bugs   None (BUG-001 verified by you)
+▶ Next   You: say "Start Stage 1". Me: Stage 1, the tabletop camera.
 
 ---
 
@@ -26,7 +26,7 @@ Every stage ends at a hard gate: no-headset checks, then a playtest under 15 ite
 ### Stage 0: get in, stay safe, measure speed
 Goal: our `d3d9.dll` loads, logs, shows a marker, and steps aside on request; and we know whether the game is fast enough.
 Answers: the game runs with the render thread off, at about the same speed. No hidden frame cap was met (up to 1,300 pictures a second on the logos).
-- [ ] Proxy loads; marker visible; the game plays the same flat (loads and draws: seen in the log; the marker and normal play need the user's eyes)
+- [x] Proxy loads; marker visible; the game plays the same flat (PLAYTEST-0, second try)
 - [x] Safe mode in the real game, config checks, refusal of unknown game versions (stand-in game), uninstall back to stock
 - [x] **Speed check** at 3840x2160, vsync off. Target 144 pictures a second (two eyes at 72 Hz). Walking around Dale: 215-321 with the render thread on, 229-331 with it off. See TARGET_PROFILE for limits of this test
 Gate: PLAYTEST-0, flat, no headset.
