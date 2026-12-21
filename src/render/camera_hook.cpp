@@ -246,6 +246,84 @@ bool TargetWorld(float out[16]) {
     return ok;
 }
 
+// BUG-003: how evenly the game moves its camera from one shown picture to the
+// next. While walking at a steady pace, each step should be about the same; a
+// stall (no movement between two moving pictures) or a double step is visible
+// judder even when every screen refresh gets a picture.
+struct Steps {
+    bool havePrev = false, prevMoving = false;
+    float prev[3] = {};
+    float prevStep = 0;
+    unsigned moving = 0, stalls = 0, jumps = 0;
+    void Add(const float* p) {
+        const float d[3] = {p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]};
+        const float step = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (havePrev) {
+            const bool mv = step > 0.0005f;
+            if (mv) {
+                ++moving;
+                if (prevMoving && prevStep > 0.002f && (step > 1.7f * prevStep || step < prevStep / 1.7f)) ++jumps;
+            } else if (prevMoving) {
+                ++stalls;
+            }
+            prevMoving = mv;
+            prevStep = step;
+        }
+        memcpy(prev, p, sizeof(prev));
+        havePrev = true;
+    }
+    void Reset() { moving = stalls = jumps = 0; }
+};
+Steps g_charSteps;
+constexpr uintptr_t kCharacterPosRva = 0x10C2310;  // active character's feet (TARGET_PROFILE)
+
+struct Motion {
+    bool havePrev = false, prevMoving = false;
+    float prev[3] = {};
+    float prevStep = 0;
+    unsigned frames = 0, moving = 0, stalls = 0, jumps = 0;
+    double sum = 0, sumSq = 0;
+} g_motion;
+
+void NoteMotion() {
+    float m[16];
+    Motion& s = g_motion;
+    ++s.frames;
+    if (MainCameraWorld(m)) {
+        const float d[3] = {m[12] - s.prev[0], m[13] - s.prev[1], m[14] - s.prev[2]};
+        const float step = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (s.havePrev) {
+            const bool moving = step > 0.0005f;
+            if (moving) {
+                ++s.moving;
+                s.sum += step;
+                s.sumSq += static_cast<double>(step) * step;
+                if (s.prevMoving && s.prevStep > 0.002f && (step > 1.7f * s.prevStep || step < s.prevStep / 1.7f)) ++s.jumps;
+            } else if (s.prevMoving) {
+                ++s.stalls;  // counted as a stall if the camera was moving the picture before
+            }
+            s.prevMoving = moving;
+            s.prevStep = step;
+        }
+        memcpy(s.prev, m + 12, sizeof(s.prev));
+        s.havePrev = true;
+    }
+    g_charSteps.Add(reinterpret_cast<const float*>(g_base + kCharacterPosRva));
+    if (s.frames >= 300) {
+        if (live_config::Get()->GetBool("diagnostics.frame_stats") && (s.moving > 30 || g_charSteps.moving > 30)) {
+            const double avg = s.moving ? s.sum / s.moving : 0.0;
+            const double var = s.sumSq / s.moving - avg * avg;
+            LOG_I("motion: %u of %u pictures moved the camera; stalls %u, uneven steps %u; step avg %.4f spread %.0f%% | "
+                  "character: moved %u, stalls %u, uneven steps %u",
+                  s.moving, s.frames, s.stalls, s.jumps, avg, avg > 0 ? 100.0 * std::sqrt(var > 0 ? var : 0) / avg : 0.0,
+                  g_charSteps.moving, g_charSteps.stalls, g_charSteps.jumps);
+        }
+        s.frames = s.moving = s.stalls = s.jumps = 0;
+        g_charSteps.Reset();
+        s.sum = s.sumSq = 0;
+    }
+}
+
 void OnPresent() {
     if (!g_installed) return;
     const auto cfg = live_config::Get();
@@ -263,6 +341,7 @@ void OnPresent() {
     g_haveMainThis = false;
     g_mainRecLast = g_mainRecThis;
     ReleaseSRWLockExclusive(&g_mainLock);
+    NoteMotion();
 
     // camdump: arm on the trigger file, record one frame, log it at the next Present.
     if (g_dumpActive.load()) {
