@@ -23,6 +23,9 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <algorithm>
+#include <new>
+#include <unordered_map>
 #include <vector>
 
 namespace lhobvr::ex_pools {
@@ -92,6 +95,95 @@ void Unlockable(const char* what, DWORD u, UINT a, UINT b, D3DFORMAT f, HRESULT 
 void Failed(const char* what, HRESULT hr, UINT a, UINT b, D3DFORMAT f) {
     if (InterlockedIncrement(&g_failed) <= 20)
         LOG_W("ex_pools: managed %s %ux%u fmt=%d could not be created on the Ex device (0x%08lX)", what, a, b, f, hr);
+}
+
+// render.buffer_staging (BUG-013 judder): in the stock game, managed vertex
+// and index buffers keep a copy in memory and the game's frequent READ locks
+// (~2,300 a second while playing) read that copy for free. The Ex stand-ins
+// live on the graphics card only, so every read lock waited for the GPU to
+// finish with the buffer (up to 12 ms in one eye's frame, worse at high
+// supersampling). Each stand-in gets its memory copy back: the game's locks
+// return the copy; after a writing lock the changed range is sent to the card.
+const GUID kBufShadow = {0x6a1b2c3d, 0x4e5f, 0x4a1b, {0x9c, 0x1d, 0x2e, 0x3f, 0x40, 0x51, 0x62, 0x03}};
+bool g_bufStaging = false;
+volatile LONG64 g_shadowBytes = 0, g_shadowReads = 0, g_shadowWrites = 0, g_shadowSentBytes = 0;
+volatile LONG g_shadowCount = 0, g_shadowSkipped = 0;
+struct Shadow;
+// buffer -> its copy, without asking the D3D runtime (its calls take the
+// device lock, which the drawing thread holds for long stretches)
+SRWLOCK g_shLock = SRWLOCK_INIT;
+std::unordered_map<const void*, Shadow*> g_shadows;
+struct Shadow final : IUnknown {
+    volatile LONG ref = 1;
+    const void* owner = nullptr;
+    std::vector<unsigned char> mem;
+    SRWLOCK lk = SRWLOCK_INIT;
+    UINT lo = 0, hi = 0;  // range written by open locks
+    int open = 0;         // locks not yet unlocked
+    explicit Shadow(UINT n) : mem(n, 0) {
+        InterlockedAdd64(&g_shadowBytes, n);
+        InterlockedIncrement(&g_shadowCount);
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&ref); }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const LONG r = InterlockedDecrement(&ref);
+        if (r == 0) {  // the buffer was freed (it held the last reference)
+            AcquireSRWLockExclusive(&g_shLock);
+            auto it = g_shadows.find(owner);
+            if (it != g_shadows.end() && it->second == this) g_shadows.erase(it);
+            ReleaseSRWLockExclusive(&g_shLock);
+            InterlockedAdd64(&g_shadowBytes, -static_cast<LONG64>(mem.size()));
+            InterlockedDecrement(&g_shadowCount);
+            delete this;
+        }
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** p) override {
+        if (id == __uuidof(IUnknown)) {
+            *p = this;
+            AddRef();
+            return S_OK;
+        }
+        *p = nullptr;
+        return E_NOINTERFACE;
+    }
+};
+bool LowAddressSpace() {
+    static volatile LONG checks = 0;
+    static bool low = false;
+    if ((InterlockedIncrement(&checks) & 63) == 1) {
+        MEMORYSTATUSEX ms{sizeof(ms)};
+        if (GlobalMemoryStatusEx(&ms)) {
+            const bool now = ms.ullTotalVirtual - ms.ullAvailVirtual > (1600ull << 20);
+            if (now && !low) LOG_W("ex_pools: game address space over 1600 MB - new buffers get no memory copy (render.buffer_staging paused)");
+            low = now;
+        }
+    }
+    return low;
+}
+template <class B> void GiveShadow(B* b, UINT len) {
+    if (!g_bufStaging || !b || len == 0) return;
+    if (LowAddressSpace()) {
+        InterlockedIncrement(&g_shadowSkipped);
+        return;
+    }
+    Shadow* sh = new (std::nothrow) Shadow(len);
+    if (!sh) return;
+    sh->owner = b;
+    AcquireSRWLockExclusive(&g_shLock);
+    g_shadows[b] = sh;
+    ReleaseSRWLockExclusive(&g_shLock);
+    b->SetPrivateData(kBufShadow, static_cast<IUnknown*>(sh), sizeof(IUnknown*), D3DSPD_IUNKNOWN);  // the buffer keeps (and frees) it
+    sh->Release();
+}
+template <class B> Shadow* ShadowOf(B* b) {  // AddRef'd, or null
+    if (!g_bufStaging) return nullptr;
+    Shadow* sh = nullptr;
+    AcquireSRWLockShared(&g_shLock);
+    auto it = g_shadows.find(b);
+    if (it != g_shadows.end()) sh = it->second, sh->AddRef();
+    ReleaseSRWLockShared(&g_shLock);
+    return sh;
 }
 
 // render.texture_staging (BUG-008 stutter): the game fills its textures on a
@@ -256,6 +348,7 @@ HRESULT STDMETHODCALLTYPE HVb(IDirect3DDevice9* d, UINT len, DWORD u, DWORD fvf,
     CostTimer ct(kVb);
     const HRESULT hr = g_vb(d, len, u, fvf, D3DPOOL_DEFAULT, b, s);
     if (FAILED(hr)) Failed("vertex buffer", hr, len, 1, D3DFMT_UNKNOWN);
+    else GiveShadow(*b, len);
     return hr;
 }
 HRESULT STDMETHODCALLTYPE HIb(IDirect3DDevice9* d, UINT len, DWORD u, D3DFORMAT f, D3DPOOL p, IDirect3DIndexBuffer9** b,
@@ -265,6 +358,7 @@ HRESULT STDMETHODCALLTYPE HIb(IDirect3DDevice9* d, UINT len, DWORD u, D3DFORMAT 
     CostTimer ct(kIb);
     const HRESULT hr = g_ib(d, len, u, f, D3DPOOL_DEFAULT, b, s);
     if (FAILED(hr)) Failed("index buffer", hr, len, 1, f);
+    else GiveShadow(*b, len);
     return hr;
 }
 
@@ -280,32 +374,80 @@ TexLock_t g_texLock = nullptr;
 volatile LONG g_locks[3] = {}, g_readLocks[3] = {}, g_readShown = 0;
 const char* const kKind[3] = {"vertex buffer", "index buffer", "texture"};
 
-void NoteLock(int k, DWORD fl, void* caller, DWORD pool) {
+void NoteLock(int k, DWORD fl, void* caller, IDirect3DResource9* r) {
     InterlockedIncrement(&g_locks[k]);
     if (!(fl & D3DLOCK_READONLY)) return;
     InterlockedIncrement(&g_readLocks[k]);
-    if (InterlockedIncrement(&g_readShown) <= 12)
+    if (g_readShown < 12 && InterlockedIncrement(&g_readShown) <= 12) {
+        DWORD pool = 0;
+        if (k == 0) { D3DVERTEXBUFFER_DESC d{}; static_cast<IDirect3DVertexBuffer9*>(r)->GetDesc(&d); pool = d.Pool; }
+        if (k == 1) { D3DINDEXBUFFER_DESC d{}; static_cast<IDirect3DIndexBuffer9*>(r)->GetDesc(&d); pool = d.Pool; }
         LOG_W("ex_pools: game READ-locks a %s (pool %lu, flags 0x%lX) from %p", kKind[k], pool, fl, caller);
+    }
 }
 void LockFailed(int k, HRESULT hr, DWORD fl, void* caller) {
     if (InterlockedIncrement(&g_lockFails) <= 20)
         LOG_E("ex_pools: the game's lock of a %s FAILED (0x%08lX, flags 0x%lX) from %p - it may write through a bad pointer",
               kKind[k], hr, fl, caller);
 }
+// The game's lock of a buffer with a memory copy: hand out the copy.
+template <class B> bool ShadowLock(B* b, UINT o, UINT n, void** p, DWORD fl) {
+    Shadow* sh = ShadowOf(b);
+    if (!sh) return false;
+    const UINT size = static_cast<UINT>(sh->mem.size());
+    if (n == 0) n = o < size ? size - o : 0;
+    const bool ok = p && o < size && n <= size - o;
+    if (ok) {
+        *p = sh->mem.data() + o;
+        AcquireSRWLockExclusive(&sh->lk);
+        if (!(fl & D3DLOCK_READONLY)) {
+            if (sh->hi <= sh->lo) sh->lo = o, sh->hi = o + n;
+            else sh->lo = (std::min)(sh->lo, o), sh->hi = (std::max)(sh->hi, o + n);
+        }
+        ++sh->open;
+        ReleaseSRWLockExclusive(&sh->lk);
+        InterlockedIncrement64((fl & D3DLOCK_READONLY) ? &g_shadowReads : &g_shadowWrites);
+    }
+    sh->Release();
+    return ok;
+}
+// Its unlock: when the last open lock closes, send what was written.
+template <class B, class L, class U> bool ShadowUnlock(B* b, L realLock, U realUnlock) {
+    Shadow* sh = ShadowOf(b);
+    if (!sh) return false;
+    UINT lo = 0, hi = 0;
+    bool any = false;
+    AcquireSRWLockExclusive(&sh->lk);
+    if (sh->open > 0) {
+        any = true;
+        if (--sh->open == 0 && sh->hi > sh->lo) lo = sh->lo, hi = sh->hi, sh->lo = sh->hi = 0;
+    }
+    ReleaseSRWLockExclusive(&sh->lk);
+    if (hi > lo) {
+        void* dst = nullptr;
+        if (SUCCEEDED(realLock(b, lo, hi - lo, &dst, 0)) && dst) {
+            memcpy(dst, sh->mem.data() + lo, hi - lo);
+            realUnlock(b);
+            InterlockedAdd64(&g_shadowSentBytes, hi - lo);
+        } else {
+            LockFailed(0, E_FAIL, 0, nullptr);
+        }
+    }
+    sh->Release();
+    return any;  // not ours (a lock from before the copy existed) -> the real unlock
+}
 HRESULT STDMETHODCALLTYPE HVbLock(IDirect3DVertexBuffer9* b, UINT o, UINT n, void** p, DWORD fl) {
-    D3DVERTEXBUFFER_DESC d{};
-    b->GetDesc(&d);
-    NoteLock(0, fl, _ReturnAddress(), d.Pool);
+    NoteLock(0, fl, _ReturnAddress(), b);
     CostTimer ct(kLockVb);
+    if (ShadowLock(b, o, n, p, fl)) return D3D_OK;
     const HRESULT hr = g_vbLock(b, o, n, p, fl);
     if (FAILED(hr)) LockFailed(0, hr, fl, _ReturnAddress());
     return hr;
 }
 HRESULT STDMETHODCALLTYPE HIbLock(IDirect3DIndexBuffer9* b, UINT o, UINT n, void** p, DWORD fl) {
-    D3DINDEXBUFFER_DESC d{};
-    b->GetDesc(&d);
-    NoteLock(1, fl, _ReturnAddress(), d.Pool);
+    NoteLock(1, fl, _ReturnAddress(), b);
     CostTimer ct(kLockIb);
+    if (ShadowLock(b, o, n, p, fl)) return D3D_OK;
     const HRESULT hr = g_ibLock(b, o, n, p, fl);
     if (FAILED(hr)) LockFailed(1, hr, fl, _ReturnAddress());
     return hr;
@@ -373,7 +515,7 @@ void WriteDds(IDirect3DTexture9* t, const void* bits, INT pitch) {
 }
 
 HRESULT STDMETHODCALLTYPE HTexLock(IDirect3DTexture9* t, UINT lv, D3DLOCKED_RECT* r, const RECT* rc, DWORD fl) {
-    NoteLock(2, fl, _ReturnAddress(), 0);
+    NoteLock(2, fl, _ReturnAddress(), nullptr);
     HRESULT hr;
     {
         CostTimer ct(kLockTex);
@@ -443,7 +585,15 @@ using VbUnlock_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DVertexBuffer9*);
 VbUnlock_t g_vbUnlock = nullptr;
 HRESULT STDMETHODCALLTYPE HVbUnlock(IDirect3DVertexBuffer9* b) {
     CostTimer ct(kUnlock);
+    if (ShadowUnlock(b, g_vbLock, g_vbUnlock)) return D3D_OK;
     return g_vbUnlock(b);
+}
+using IbUnlock_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DIndexBuffer9*);
+IbUnlock_t g_ibUnlock = nullptr;
+HRESULT STDMETHODCALLTYPE HIbUnlock(IDirect3DIndexBuffer9* b) {
+    CostTimer ct(kUnlock);
+    if (ShadowUnlock(b, g_ibLock, g_ibUnlock)) return D3D_OK;
+    return g_ibUnlock(b);
 }
 
 int Hook(void* target, void* detour, void** orig) {
@@ -461,6 +611,7 @@ bool Install(IDirect3DDevice9* dev) {
     g_deviceThread = GetCurrentThreadId();
     g_dev = dev;
     g_staging = live_config::Get()->GetBool("render.texture_staging");
+    g_bufStaging = live_config::Get()->GetBool("render.buffer_staging");
     void** vt = *reinterpret_cast<void***>(dev);
     int n = 0;
     n += Hook(vt[23], reinterpret_cast<void*>(&HTex), reinterpret_cast<void**>(&g_tex));
@@ -482,7 +633,10 @@ bool Install(IDirect3DDevice9* dev) {
                 Hook((*reinterpret_cast<void***>(vb))[12], reinterpret_cast<void*>(&HVbUnlock), reinterpret_cast<void**>(&g_vbUnlock)),
                 vb->Release();
         if (SUCCEEDED(g_ib(dev, 64, 0, D3DFMT_INDEX16, D3DPOOL_DEFAULT, &ib, nullptr)))
-            Hook((*reinterpret_cast<void***>(ib))[11], reinterpret_cast<void*>(&HIbLock), reinterpret_cast<void**>(&g_ibLock)), ib->Release();
+            Hook((*reinterpret_cast<void***>(ib))[11], reinterpret_cast<void*>(&HIbLock), reinterpret_cast<void**>(&g_ibLock)),
+                Hook((*reinterpret_cast<void***>(ib))[12], reinterpret_cast<void*>(&HIbUnlock), reinterpret_cast<void**>(&g_ibUnlock)),
+                ib->Release();
+        if (!g_vbLock || !g_vbUnlock || !g_ibLock || !g_ibUnlock) g_bufStaging = false;
         if (SUCCEEDED(g_tex(dev, 4, 4, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &tx, nullptr)))
         {
             Hook((*reinterpret_cast<void***>(tx))[19], reinterpret_cast<void*>(&HTexLock), reinterpret_cast<void**>(&g_texLock));
@@ -496,6 +650,7 @@ bool Install(IDirect3DDevice9* dev) {
     if (g_on)
         LOG_I("ex_pools: on - managed textures/buffers get Ex-device stand-ins%s",
               g_staging ? "; textures are filled in a memory copy and sent on the drawing thread (render.texture_staging)" : "");
+    if (g_on) LOG_I("ex_pools: render.buffer_staging %s", g_bufStaging ? "on - managed buffers keep a memory copy for the game's locks" : "off");
     else
         LOG_E("ex_pools: only %d of 5 hooks installed - managed resources will fail on the Ex device", n);
     return g_on;
@@ -520,6 +675,10 @@ void LogStats() {
                            us / 1000.0, mx / 1000.0, InterlockedExchange(&g_offThread[k], 0));
     }
     LOG_I("ex_pools: last 10 s cost:%s", n ? buf : " nothing created or locked");
+    if (g_bufStaging)
+        LOG_I("ex_pools: buffer_staging: %ld buffers with a memory copy (%.1f MB, %ld skipped for address space); last 10 s: %lld read locks and %lld writing locks served from the copy, %.2f MB sent to the graphics card",
+              g_shadowCount, g_shadowBytes / 1048576.0, g_shadowSkipped, InterlockedExchange64(&g_shadowReads, 0),
+              InterlockedExchange64(&g_shadowWrites, 0), InterlockedExchange64(&g_shadowSentBytes, 0) / 1048576.0);
     if (g_staging) {
         const LONG64 up = InterlockedExchange64(&g_upDone, 0), us = InterlockedExchange64(&g_upUs, 0);
         PROCESS_MEMORY_COUNTERS_EX pm{};

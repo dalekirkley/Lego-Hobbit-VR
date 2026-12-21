@@ -382,12 +382,31 @@ void OnPresent() {
         // vr.debug_same_eyes: both eyes from the head centre (no 3D) - diagnostic only
         const float* ep = live_config::Get()->GetBool("vr.debug_same_eyes") ? eye.headPos : eye.pos;
         const table::Vec3 p = table::XrToLh(ep[0], ep[1], ep[2]);
+        // vr.pair_same_moment (BUG-014): the game draws the right eye one game
+        // frame (~7 ms) after the left. Both eyes of a pair start from the
+        // camera / table position of the pair's first eye, so a moving camera
+        // or sliding table adds no false depth (except across a camera cut).
+        const bool sameMoment = cfg->GetBool("vr.pair_same_moment");
+        static float s_pairGame[16];
+        static bool s_pairGameOk = false;
+        static table::Vec3 s_pairAnchor;
+        static float s_pairYaw = 0.0f;
+        static bool s_pairAnchorOk = false;
         if (gameView && haveGame) {
+            const float* cam = game;
+            if (sameMoment) {
+                const float dx = s_pairGame[12] - game[12], dy = s_pairGame[13] - game[13], dz = s_pairGame[14] - game[14];
+                const float fwd = s_pairGame[8] * game[8] + s_pairGame[9] * game[9] + s_pairGame[10] * game[10];
+                const bool same = s_pairGameOk && dx * dx + dy * dy + dz * dz < 0.25f && fwd > 0.995f;
+                if (!eye.second || !same) memcpy(s_pairGame, game, sizeof(s_pairGame));
+                s_pairGameOk = true;
+                cam = s_pairGame;
+            }
             // play.view = game_camera: your head sits where the game camera is,
             // facing its heading; the horizon stays level (head pitch only)
-            table::EyeCamera(g_view, {game[12], game[13], game[14]}, table::YawOf(game),
+            table::EyeCamera(g_view, {cam[12], cam[13], cam[14]}, table::YawOf(cam),
                              static_cast<float>(cfg->GetFloat("play.world_scale")), g_headRef, p, axes);
-            NoteEyeShake(eye.eye, g_view, {game[12], game[13], game[14]}, table::YawOf(game), eye.quat);
+            NoteEyeShake(eye.eye, g_view, {cam[12], cam[13], cam[14]}, table::YawOf(cam), eye.quat);
             if (!std::isfinite(g_view[12])) {
                 static unsigned n = 0;
                 if (n++ < 5)
@@ -447,8 +466,16 @@ void OnPresent() {
         } else {
             table::RoomTable room = g_room;
             room.center.y += adj.heightM;
-            table::EyeCamera(g_view, g_anchor, g_tableYaw + turn, scale, room, p, axes);
-            NoteEyeShake(eye.eye, g_view, g_anchor, g_tableYaw + turn, eye.quat);
+            table::Vec3 anc = g_anchor;
+            float yaw = g_tableYaw;
+            if (sameMoment) {
+                const table::Vec3 moved = table::Sub(s_pairAnchor, g_anchor);
+                if (!eye.second || !s_pairAnchorOk || table::Len(moved) > 0.5f) s_pairAnchor = g_anchor, s_pairYaw = g_tableYaw;
+                s_pairAnchorOk = true;
+                anc = s_pairAnchor, yaw = s_pairYaw;
+            }
+            table::EyeCamera(g_view, anc, yaw + turn, scale, room, p, axes);
+            NoteEyeShake(eye.eye, g_view, anc, yaw + turn, eye.quat);
         }
         g_lensValid = table::LensFromFov(eye.fov[0], eye.fov[1], eye.fov[2], eye.fov[3], g_lensFov, g_lensHw);
     } else if (g_active && gameView && haveGame) {

@@ -152,6 +152,20 @@
       "label": "Share eye pictures on the graphics card (needs game restart)",
       "stage": 2
     },
+    "vr.pair_same_moment": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Both eyes from the same moment: the game draws the right eye about 7 ms after the left, so both eyes use the camera of the pair's first eye; a moving camera no longer adds false depth (BUG-014)",
+      "stage": 2
+    },
+    "render.buffer_staging": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Smooth play: the game reads its 3D models back thousands of times a second; with this on it reads a copy in memory instead of waiting for the graphics card (BUG-013; needs game restart)",
+      "stage": 2
+    },
     "vr.show_game_window": {
       "type": "bool",
       "default": false,
