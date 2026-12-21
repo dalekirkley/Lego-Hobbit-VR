@@ -19,3 +19,6 @@ When you're done, reply "PLAYTEST-2D done", with your answers to items 3, 4 and 
 
 ## Results
 2026-12-21, 12:56-12:57: "the dual screen thing is back, and it's worse, so I force quit the game". SteamVR was already running at launch, and Steam copied every 6608x3720 frame (supersampling 1.5, set by you in VR Options during PLAYTEST-2C) → BUG-010 reopened. Items 3-6 not reached; BUG-012 still untested.
+
+2026-12-21 13:11 (Steam overlay off): "still bad". The overlay stayed loaded and copied every frame.
+2026-12-21 13:14-13:17 (game window hidden): "performance is better overall, but frame pacing drops during play, intro and cutscenes, and sometimes flicking back to the cinema screen during play". No Steam frame copies (BUG-010 fixed). Flicks → BUG-012 fix 2 (centred bars only). Judder → BUG-013 (supersampling 1.5).

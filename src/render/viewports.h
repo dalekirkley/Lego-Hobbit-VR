@@ -7,5 +7,7 @@
 namespace lhobvr::viewports {
 
 bool Picture(unsigned& x, unsigned& y, unsigned& w, unsigned& h);
+// The back buffer size seen at the last frame. False before the first frame.
+bool BackBuffer(unsigned& w, unsigned& h);
 
 }  // namespace lhobvr::viewports

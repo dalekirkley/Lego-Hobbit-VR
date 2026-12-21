@@ -154,9 +154,9 @@
     },
     "vr.show_game_window": {
       "type": "bool",
-      "default": true,
+      "default": false,
       "section": "VR",
-      "label": "Show the game window on the monitor and bring it to the front, so the gamepad and keyboard reach the game (needs game restart)",
+      "label": "Show the game window on the monitor (off by default: a visible window makes Steam stream the game to the Steam Frame as a flat game, copying every frame, BUG-010). The VR controllers work either way (needs game restart)",
       "stage": 2
     },
     "vr.even_frame_clock": {

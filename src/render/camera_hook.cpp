@@ -325,8 +325,15 @@ bool UsedLens(float& fovV, float& hOverW) {
 unsigned StableCameras() { return g_stableRecords.load(); }
 unsigned StableCalls() { return g_stableCalls.load(); }
 bool Letterboxed() {
+    // Real cutscene bars are centred (equal top and bottom). In play the game
+    // sometimes sets a full-width viewport anchored to the bottom with a
+    // changing height (y + h = picture height, PLAYTEST-2D 13:17): not bars.
     unsigned x = 0, y = 0, w = 0, h = 0;
-    return viewports::Picture(x, y, w, h) && y > 0;
+    if (!viewports::Picture(x, y, w, h) || y == 0) return false;
+    const unsigned full = y * 2 + h;  // the picture height if the bars are centred
+    unsigned bbW = 0, bbH = 0;
+    if (!viewports::BackBuffer(bbW, bbH)) return true;
+    return full + 8 >= bbH && full <= bbH + 8;
 }
 // The Hobbit draws its cutscene bars itself (every viewport stays full size in
 // VR, measured 2026-12-20), and the lens keeps 16:9, so the letterbox check

@@ -91,7 +91,8 @@ What the evidence says: the copying is done inside the game by Steam's overlay (
 Next experiment (lowest risk, reversible): switch the Steam overlay off for The Hobbit only (Steam → the game's Properties → General → "Enable the Steam Overlay while in-game"). Without the overlay inside the game, the frame copy can't happen. If that fixes it, the mod-side follow-up is to keep the game's picture away from Steam's copy whatever the settings.
 Result (13:11, fourth try): no change. The overlay setting only hides Steam's menu; the overlay was still loaded and copied 6608x3720 frames (17-20 fps, Present 40-52 ms).
 New lead: Steam logged "Streamed game has created a window" at 13:11:38.402, 0.24 s after the mod made the game window visible (vr.show_game_window, the BUG-005 fix, 13:11:38.162). Harry Potter keeps the window hidden and never had this. The controllers no longer need the window (BUG-007: they come through SteamVR).
-Experiment 5: vr.show_game_window = false, set in the player's lhobvr.ini (2026-12-21 13:15). The default isn't changed until the headset shows it works. | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
+Experiment 5: vr.show_game_window = false, set in the player's lhobvr.ini (2026-12-21 13:15). The default isn't changed until the headset shows it works.
+Result (13:14-13:17): Steam copied no frames at all, and you reported "performance is better overall". Fix: vr.show_game_window now defaults to off (installed 2026-12-21 13:25). Waiting for one more headset check before closing. | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
 What: next to the 3D view, a curved flat screen shows the same game picture throughout, including during play.
 Hypothesis: same cause as BUG-009. This is Steam's own screen for a flat game streamed to the Steam Frame, not something the mod draws: the mod sends only flat panels, never a curved one.
 
@@ -106,4 +107,11 @@ Status: fix built and installed 2026-12-21 (table.cutscene_settle_s); pretend-he
 What: "lots of frame rate judder, and dropping back to flat screen".
 Evidence: lhobvr.log 12:18-12:21: 481 switches cutscene ↔ play; 468 of them lasted under 50 ms (mostly at 35 or 24 camera records, which are gameplay). The headset got only 208-717 of the 720 3D pictures per 10 s; the rest went to the flat screen.
 Cause: the cutscene test (camera_hook::InCutscene: black bars, or no character with 20-26 camera records) flickers in some gameplay. At 35 records only the black-bar test can fire, so some gameplay pass sets a full-width, shorter viewport for a frame.
+Update (PLAYTEST-2D retry, 13:17): flicks remained. The new log line showed full-width viewports anchored to the bottom of the picture with a changing height (6608x2200 at y=1520, 6608x3432 at y=288, ...), mistaken for cutscene bars. Fix 2: bars only count when they're centred (equal top and bottom, within 8 px). Installed 13:25.
 Fix: the cutscene answer only changes once the raw test has held for 0.25 s (table.cutscene_settle_s, 0 = off). Each change now logs why (black bars and their size, front end, camera records), so any remaining false cutscene can be traced. Cost: real cutscenes switch to the flat screen 0.25 s later.
+
+### BUG-013: judder at supersampling 1.5
+Status: cause found, workaround set (supersampling back to 1.0 in your settings) | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2D retry, 2026-12-21
+What: frame pacing drops in play, the intro and cutscenes.
+Evidence: at supersampling 1.5 (6608x3720 per eye, chosen in VR Options), the headset program's copy of each eye spiked to 3-23 ms (usually 0.1 ms) and it reused 10-30 of every 300 headset frames; the game delivered only 487-560 of 720 pairs per 10 s. At 1.0 (PLAYTEST-2C): copy spikes under 1 ms, 0-3 reused. The game itself keeps up even at 1.5 (pretend headset, 13:20: 144 fps, GPU 2.3 ms per frame, 720 of 720 pairs), so the bottleneck is handing the big picture to SteamVR.
+Next: if 1.0 is too blurry, try 1.2. A faster hand-over for big pictures is a later performance item.

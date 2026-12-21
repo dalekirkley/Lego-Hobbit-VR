@@ -1,4 +1,4 @@
-// Stage 0 Direct3D 9 hooks.
+﻿// Stage 0 Direct3D 9 hooks.
 // Direct3DCreate9 (our export) -> real IDirect3D9 -> hook CreateDevice ->
 // hook the device's Present + Reset. In Present we draw a small blinking
 // square (features.stage0_marker) as visible proof the mod is inside the game,
@@ -609,6 +609,10 @@ bool Picture(unsigned& x, unsigned& y, unsigned& w, unsigned& h) {
     AcquireSRWLockShared(&g_picLock);
     x = g_picX, y = g_picY, w = g_picW, h = g_picH;
     ReleaseSRWLockShared(&g_picLock);
+    return w != 0 && h != 0;
+}
+bool BackBuffer(unsigned& w, unsigned& h) {
+    w = g_bbW, h = g_bbH;
     return w != 0 && h != 0;
 }
 }  // namespace lhobvr::viewports
