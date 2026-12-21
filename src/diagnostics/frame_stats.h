@@ -10,6 +10,9 @@ namespace lhobvr::frame_stats {
 
 void BeforePresent(IDirect3DDevice9* dev);
 void AfterPresent(IDirect3DDevice9* dev);
-void OnDeviceLost();  // before Reset: let go of the timer queries
+void OnDeviceLost();
+// Time the mod spent in its own Present work this frame (BUG-003: is the mod
+// part of the unevenness?).
+void AddModMs(double ms);  // before Reset: let go of the timer queries
 
 }  // namespace lhobvr::frame_stats

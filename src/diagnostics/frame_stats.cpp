@@ -16,6 +16,7 @@ constexpr double kWindowMs = 5000;
 LONGLONG g_freq = 0, g_lastAfter = 0, g_before = 0, g_windowStart = 0;
 std::vector<float> g_frames;  // after -> after, ms
 double g_gameMs = 0, g_presentMs = 0;
+double g_modMs = 0, g_modMax = 0;
 
 // GPU time: first to last command of a frame, read back a few frames later so
 // the measuring never makes the game wait.
@@ -111,22 +112,34 @@ void AfterPresent(IDirect3DDevice9* dev) {
         const size_t n = g_frames.size();
         if (cfg->GetBool("diagnostics.frame_stats")) {
             std::sort(g_frames.begin(), g_frames.end());
+            // Uneven: pictures more than 3 ms away from the usual (median) time.
+            const float med = g_frames[n / 2];
+            unsigned uneven = 0;
+            for (float f : g_frames)
+                if (f > med + 3.0f || f < med - 3.0f) ++uneven;
             MEMORYSTATUSEX m{sizeof(m)};
             GlobalMemoryStatusEx(&m);
             char gpu[32] = "off";
             if (g_gpuFrames) sprintf_s(gpu, "%.2f", g_gpuMs / g_gpuFrames);
-            LOG_I("speed: %.1f fps | frame ms avg %.2f p50 %.2f p99 %.2f max %.1f | game %.2f present %.2f gpu %s | free address space %u MB",
+            LOG_I("speed: %.1f fps | frame ms avg %.2f p50 %.2f p99 %.2f max %.1f | uneven %u | game %.2f present %.2f gpu %s | "
+                  "mod %.3f max %.2f | free address space %u MB",
                   n * 1000.0 / Ms(now - g_windowStart), Ms(now - g_windowStart) / n, g_frames[n / 2],
-                  g_frames[(std::min)(n - 1, n * 99 / 100)], g_frames[n - 1], g_gameMs / n, g_presentMs / n, gpu,
-                  static_cast<unsigned>(m.ullAvailVirtual >> 20));
+                  g_frames[(std::min)(n - 1, n * 99 / 100)], g_frames[n - 1], uneven, g_gameMs / n, g_presentMs / n, gpu,
+                  g_modMs / n, g_modMax, static_cast<unsigned>(m.ullAvailVirtual >> 20));
         }
         g_frames.clear();
         g_gameMs = g_presentMs = g_gpuMs = 0;
+        g_modMs = g_modMax = 0;
         g_gpuFrames = 0;
         g_windowStart = now;
     }
     if (cfg->GetBool("diagnostics.gpu_time")) GpuBegin(dev);
     else g_at = -1;
+}
+
+void AddModMs(double ms) {
+    g_modMs += ms;
+    if (ms > g_modMax) g_modMax = ms;
 }
 
 void OnDeviceLost() {

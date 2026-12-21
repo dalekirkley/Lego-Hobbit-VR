@@ -185,6 +185,8 @@ void DrawMarker(IDirect3DDevice9* dev) {
 
 HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd,
                                       const RGNDATA* dirty) {
+    LARGE_INTEGER modStart, modEnd, qpf;
+    QueryPerformanceCounter(&modStart);
     lhobvr::frame_stats::BeforePresent(dev);
     const uint32_t frame = ++g_frames;
     if (frame == 1) {
@@ -218,6 +220,9 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
               "xr_runtime=n/a(stage2) controllers=n/a(stage3) assertions=none",
               g_deviceHooked.load(), frame, g_markers.load());
     }
+    QueryPerformanceCounter(&modEnd);
+    QueryPerformanceFrequency(&qpf);
+    lhobvr::frame_stats::AddModMs((modEnd.QuadPart - modStart.QuadPart) * 1000.0 / qpf.QuadPart);
     const HRESULT hr = g_realPresent(dev, src, dst, wnd, dirty);
     lhobvr::frame_stats::AfterPresent(dev);
     return hr;

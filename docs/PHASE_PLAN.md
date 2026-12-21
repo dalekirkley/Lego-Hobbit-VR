@@ -4,13 +4,13 @@
 Mode: agentic | Gate: hard | Stage 1 passed; Stage 2 (3D picture in the headset) next, not started
 
 ✅ Done   Game checked · reuse map · backups · Stage 0: mod loads, marker, safe mode, uninstall, speed (PLAYTEST-0 passed) · Stage 1: the mod holds the game camera and finds the active character (PLAYTEST-1 passed)
-🔧 Built, not yet tested by you   Smooth flat-screen motion (BUG-003 fix): needs a 2-minute look from you
+🔧 Built, not yet tested by you   Nothing
 🚧 In progress   Nothing: Stage 2 waits for your go-ahead
 ⬜ Not started   3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
 ❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
-🐞 Open bugs   BUG-003 (uneven motion on the flat screen, sev-3): fixed, needs your eyes
-▶ Next   You: start the game once and say whether motion is smooth. Me: then Stage 2, on your go-ahead.
+🐞 Open bugs   BUG-003 (uneven motion on the flat screen, sev-3): cause not found yet; Claude measures next
+▶ Next   You: close SteamVR when you are not using it. Me: timing tests on BUG-003, then Stage 2 on your go-ahead.
 
 ---
 
