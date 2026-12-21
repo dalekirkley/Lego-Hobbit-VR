@@ -72,3 +72,10 @@ Cost: playing flat with the mod installed also uses these settings (a large wind
 ### D-013: Reuse Harry Potter whenever it already has the piece
 Date: 2026-12-20  Stage: 2
 The user: "Use everything from harry potter... no need to reinvent the wheel." From now on every feature starts by copying Harry Potter's finished code, whatever stage it was built in there, and Harry Potter's bug list is checked before each headset test. First case: its controller layer (its Stage 3) is in Stage 2 here, because the headset test cannot be played without it (BUG-007). Stage 3 here shrinks to checking and tuning it.
+
+### D-014: How the views tell menus, cutscenes and play apart in The Hobbit
+Date: 2026-12-20  Stage: 2 (Harry Potter port, views)
+Chose: Harry Potter's views (`tabletop`, `view_align`, `vignette`, `osd`) replace the slimmer `stereo_view`. The Hobbit's scene signals: **front end** (logos, title, main menu, save slots) = the game has not built its camera target (the active character) for 30 frames; **cutscene** = the picture is letterboxed; **pause** = 19 or fewer camera records. Character position = exe+0x10C2310 (confirmed), read safely.
+Why: camera-record counts alone overlap between the main menu (27) and play (24-28), so Harry Potter's count-based rules would not work unchanged.
+Checked (fake headset): main menu and save screens stay flat; loading Erebor gives "the player has control" and 3D at 144 fps; pause goes flat and back; table view switches live.
+Also: 9 settings Harry Potter's copied code reads (cutscene 3D distances, headset copy workers, debug switches) were missing and are added with Harry Potter's defaults; settings marked for a later stage that the code reads now count as current, because a later-stage setting is not loaded and read as 0 (this made `table.world_scale` 0 and the eye camera infinite on the first run).

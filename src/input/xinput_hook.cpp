@@ -19,7 +19,9 @@
 #include "core/game_settings.h"
 #include "input/press_script.h"
 #include "input/vr_gamepad.h"
-#include "render/stereo_view.h"
+#include "core/table_math.h"
+#include "core/time_scale.h"
+#include "render/tabletop.h"
 #include "vr/xr_bridge.h"
 
 namespace lhobvr::xinput_hook {
@@ -35,6 +37,7 @@ bool g_installed = false;
 bool g_inject = false;  // dev.input_inject: test scripts + pad 0 always connected
 bool g_vrPads = false;  // input.vr_controllers with VR on: the controllers feed pad 0
 std::atomic<bool> g_vrSeen{false};
+std::atomic<uint16_t> g_buttons{0};  // what the game last saw on pad 0
 XINPUT_GAMEPAD g_lastPad{};
 
 std::mutex g_mu;
@@ -62,6 +65,79 @@ uint32_t InjectedNow() {
 
 bool LeftHanded() { return live_config::Get()->GetString("input.dominant_hand") == "left"; }
 
+// From Harry Potter (input.stick_table_relative): in the table view the game
+// moves the character relative to its own camera, which the viewer no longer
+// sees; turn the left stick so "forward" = away from the viewer.
+void RotateMoveStick(XINPUT_GAMEPAD& pad) {
+    if (!live_config::Get()->GetBool("input.stick_table_relative")) return;
+    float tableYaw, gameYaw;
+    if (!tabletop::Headings(tableYaw, gameYaw)) return;
+    float ox, oy;
+    table::RotateStick(pad.sThumbLX, pad.sThumbLY, tableYaw, gameYaw, ox, oy);
+    auto clamp = [](float v) -> SHORT { return static_cast<SHORT>(v > 32767.f ? 32767.f : (v < -32768.f ? -32768.f : v)); };
+    pad.sThumbLX = clamp(ox);
+    pad.sThumbLY = clamp(oy);
+}
+
+// From Harry Potter (table.adjust_in_vr): in the table view, hold the adjust
+// grip and the sticks move the table instead of the character: right stick
+// up/down = height, left/right = turn, left stick up/down = scale, right stick
+// click = reset. Saved on release. Not while both triggers are held (hand swap).
+void TableAdjust(FearVrInputState& s) {
+    static std::mutex m;
+    static bool active = false, changed = false, clickWas = false;
+    static LONGLONG last = 0;
+    static DWORD lastTick = 0;
+    const auto cfg = live_config::Get();
+    const int hand = cfg->GetString("table.adjust_button") == "right_grip" ? FEARVR_HAND_RIGHT : FEARVR_HAND_LEFT;
+    const uint32_t handMask = hand == FEARVR_HAND_LEFT ? FEARVR_HAND_MASK_LEFT : FEARVR_HAND_MASK_RIGHT;
+    const bool swapCombo = s.trigger[0] > 0.8f && s.trigger[1] > 0.8f;
+    const bool held = cfg->GetBool("table.adjust_in_vr") && s.squeeze[hand] >= vr_gamepad::kGripOn && !swapCombo &&
+                      !tabletop::GameViewActive();
+    std::lock_guard<std::mutex> lock(m);
+    const LONGLONG now = time_scale::RealQpc();
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    if (!held) {
+        if (active && changed) tabletop::SaveAdjust();
+        active = changed = false;
+        return;
+    }
+    if (!active) {
+        active = true;
+        changed = false;
+        last = now;
+        clickWas = (s.buttons & FEARVR_IB_RIGHT_STICK) != 0;
+        xr_bridge::Haptic(handMask, 0.25f, 0.03f);
+        LOG_I("xinput_hook: table adjust on (grip %.2f / %.2f)", s.squeeze[0], s.squeeze[1]);
+    }
+    float dt = static_cast<float>(now - last) / static_cast<float>(f.QuadPart);
+    last = now;
+    if (dt < 0.0f || dt > 0.1f) dt = 0.0f;
+    const auto dz = [](float v) { return std::fabs(v) < 0.2f ? 0.0f : (v - (v > 0 ? 0.2f : -0.2f)) / 0.8f; };
+    const float rx = dz(s.turnX), ry = dz(s.turnY), ly = dz(s.moveY);
+    bool hit = false;
+    if (rx != 0.0f || ry != 0.0f || ly != 0.0f) {
+        hit = tabletop::Adjust(ry * 0.25f * dt, -rx * 30.0f * dt, std::exp(ly * 0.47f * dt));
+        changed = true;
+    }
+    const bool click = (s.buttons & FEARVR_IB_RIGHT_STICK) != 0;
+    if (click && !clickWas) {
+        tabletop::ResetAdjust();
+        changed = true;
+        xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.5f, 0.15f);
+    }
+    clickWas = click;
+    const DWORD t = time_scale::RealTicks();
+    if (hit && t - lastTick > 300) {
+        xr_bridge::Haptic(handMask, 0.4f, 0.04f);
+        lastTick = t;
+    }
+    s.moveX = s.moveY = s.turnX = s.turnY = 0.0f;  // the game sees none of this
+    s.squeeze[hand] = 0.0f;
+    s.buttons &= ~(FEARVR_IB_LEFT_STICK | FEARVR_IB_RIGHT_STICK);
+}
+
 // From Harry Potter: hold both stick clicks (L3 + R3) for half a second ->
 // recentre: your head now sits at the game camera.
 void WatchRecenterCombo(const XINPUT_GAMEPAD& pad) {
@@ -78,7 +154,7 @@ void WatchRecenterCombo(const XINPUT_GAMEPAD& pad) {
     if (!fired && now - heldSince >= 500) {
         fired = true;
         LOG_I("xinput_hook: L3 + R3 held - recentre");
-        stereo_view::RequestRecenter();
+        tabletop::RequestRecenter();
     }
 }
 
@@ -125,7 +201,7 @@ void LogInput(const XINPUT_GAMEPAD& pad) {
     if (pad.wButtons == lastB && l == lastL && rr == lastR && lt == lastLT && rt == lastRT) return;
     lastB = pad.wButtons, lastL = l, lastR = rr, lastLT = lt, lastRT = rt;
     LOG_I("input: buttons 0x%04X left %s right %s LT %d RT %d (3D %s)", pad.wButtons, l, rr, lt, rt,
-          stereo_view::Active() ? "on" : "off");
+          tabletop::Active() ? "on" : "off");
 }
 
 // Pad 0 as the game sees it = real gamepad + VR controllers (input.vr_controllers)
@@ -144,8 +220,9 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     const bool vrOk = g_vrPads && cfg->GetBool("input.vr_controllers") && xr_bridge::ReadInput(vr);
     if (vrOk) {
         WatchSwapCombo(vr);
+        TableAdjust(vr);
         // outside 3D scenes (menus, logos, loading) either hand confirms
-        const bool menu = cfg->GetBool("input.menu_either_hand") && !stereo_view::Active();
+        const bool menu = cfg->GetBool("input.menu_either_hand") && !tabletop::Active();
         const XINPUT_GAMEPAD mapped = vr_gamepad::Map(vr, LeftHanded(), menu, cfg->GetBool("input.left_stick_walks"));
         pad = vr_gamepad::Merge(pad, mapped);
         if (!g_vrSeen.exchange(true))
@@ -179,6 +256,8 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     }
     if (!realOk && !synthetic) return r;
     WatchRecenterCombo(pad);
+    RotateMoveStick(pad);  // after merging, so every source walks "away from you"
+    g_buttons = pad.wButtons;
     LogInput(pad);
     if (synthetic) {
         if (memcmp(&pad, &g_lastPad, sizeof(pad)) != 0) {
@@ -269,6 +348,7 @@ bool Install() {
 }
 
 bool Installed() { return g_installed; }
+uint16_t Buttons() { return g_buttons.load(); }
 
 bool Run(const std::string& script, std::string& error) {
     std::vector<press::Step> steps;

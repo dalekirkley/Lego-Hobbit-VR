@@ -25,6 +25,17 @@ bool TargetWorld(float out[16]);
 bool MainCameraLens(float& fovV, float& hOverW);
 // The main record's own lens (before the headset's): +0x340 / +0x348.
 bool GameLens(float& fovV, float& hOverW);
+bool UsedLens(float& fovV, float& hOverW);  // the main camera's lens as last drawn
+unsigned StableCameras();   // camera records per frame, steady for 30 frames
+unsigned StableCalls();     // BuildView calls per frame, steady for 30 frames
+bool Letterboxed();         // the picture has black bars (cutscene)
+bool InCutscene();
+bool InLevelCutscene();
+bool InCauldron();
+bool InIntro();
+bool FrontEnd();
+bool CharacterPos(float out[3]);  // active character's feet (exe+0x10C2310); false in the front end            // no active character yet (logos to the first play)
+bool NonInteractive();      // logos, intro, pause, front end
 unsigned EyeCamerasLastFrame();  // records given a headset eye's camera last frame
 unsigned CameraThread();         // thread id that builds camera records (0 = none yet)
 void OnPresent();           // once per frame, from Present

@@ -15,7 +15,8 @@
 #include "core/config.h"
 #include "core/entry.h"
 #include "diagnostics/log.h"
-#include "render/stereo_view.h"
+#include "render/tabletop.h"
+#include "render/viewports.h"
 #include "render/view_math.h"
 
 namespace lhobvr::camera_hook {
@@ -45,6 +46,9 @@ uintptr_t g_base = 0;
 // counts are for logs only, so small races do not matter).
 std::atomic<unsigned> g_calls{0}, g_callsLast{0};
 std::atomic<unsigned> g_camCount{0}, g_camCountLast{0};
+std::atomic<unsigned> g_stableCalls{0}, g_stableRecords{0}, g_stableObjects{0};
+std::atomic<unsigned> g_presentNo{0}, g_targetFrame{0};  // frame counter; frame the character's camera target was last built
+float g_usedFov = 0.0f, g_usedHw = 0.0f;  // the main camera's lens as last drawn (the headset's in VR)
 const float* g_cams[16] = {};
 std::atomic<unsigned> g_raised{0}, g_raisedLast{0};
 std::atomic<unsigned> g_camCalls{0}, g_camCallsLast{0};  // calls that build a camera record
@@ -135,6 +139,23 @@ std::atomic<bool> g_dumpArmed{false}, g_dumpActive{false};
 DumpEntry g_dump[64];
 std::atomic<unsigned> g_dumpCount{0};
 
+// Every 10 s: the game's main camera and the eye camera the view made from it.
+__declspec(noinline) void LogEyeCamera(const float* g, const float* e) {
+    static DWORD last = 0;
+    const DWORD now = GetTickCount();
+    if (now - last < 10000) return;
+    last = now;
+    LOG_I("camera_hook: eye camera at (%.2f %.2f %.2f) fwd (%.2f %.2f %.2f) up (%.2f %.2f %.2f) | game camera at (%.2f %.2f %.2f) fwd (%.2f %.2f %.2f) up (%.2f %.2f %.2f)",
+          e[12], e[13], e[14], e[8], e[9], e[10], e[4], e[5], e[6], g[12], g[13], g[14], g[8], g[9], g[10], g[4], g[5], g[6]);
+}
+
+// vr.headset_lens: the lens for this headset eye (kept apart from the hook,
+// which uses __try and so cannot hold objects with destructors)
+__declspec(noinline) bool HeadsetLens(float& fov, float& hw) {
+    return tabletop::Lens(fov, hw) && live_config::Get()->GetBool("vr.headset_lens") && std::isfinite(fov) &&
+           std::isfinite(hw);
+}
+
 void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     ++g_calls;
     NoteCamera(cameraWorld);
@@ -163,6 +184,7 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
             AcquireSRWLockExclusive(&g_mainLock);
             memcpy(g_target, world, sizeof(world));
             g_haveTarget = true;
+            g_targetFrame = g_presentNo.load();
             ReleaseSRWLockExclusive(&g_mainLock);
         }
         g_real(outView, cameraWorld);
@@ -185,27 +207,20 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         ReleaseSRWLockExclusive(&g_mainLock);
     }
 
-    // Stage 2 (features.stereo_view): this frame is for one headset eye. Scene
-    // records get the eye's camera (a record that differs from the main one -
-    // another pass - keeps its offset from it) and the eye's lens. HUD records
+    // Harry Potter's views (features.tabletop): this frame is for one headset
+    // eye. Scene records get the view's camera (tabletop::Replace keeps another
+    // pass's offset from the main camera) and the headset's lens; HUD records
     // are left alone.
     if (!hud) {
-        float eye[16];
-        const bool stereo = stereo_view::EyeCamera(eye);
         float fov = 0.0f, hw = 0.0f;
-        const bool lens = stereo && stereo_view::Lens(fov, hw);
+        const bool lens = HeadsetLens(fov, hw);
         ApplyLens(const_cast<float*>(cameraWorld), lens, fov, hw, isMain);
-        if (stereo) {
+        if (isMain) g_usedFov = cameraWorld[kFovIdx], g_usedHw = cameraWorld[kHwIdx];
+        if (tabletop::Active()) {
             float use[16];
-            if (memcmp(world, mainNow, sizeof(world)) == 0) {
-                memcpy(use, eye, sizeof(use));
-            } else {
-                float inv[16], rel[16];
-                InvertRigid(inv, mainNow);
-                MatMul(rel, world, inv);
-                MatMul(use, rel, eye);
-            }
+            tabletop::Replace(world, mainNow, use);
             ++g_eyeCams;
+            if (isMain) LogEyeCamera(world, use);
             g_real(outView, use);
             return;
         }
@@ -294,6 +309,57 @@ bool Install() {
 
 bool Installed() { return g_installed; }
 unsigned CallsLastFrame() { return g_callsLast.load(); }
+
+// ---- Scene detection for Harry Potter's views, with The Hobbit's own
+// fingerprints (2026-12-20, test game): camera records per frame are 15 on the
+// logos, 17 in the intro, 19 in the pause menu, 22-28 in cutscenes, gameplay
+// and the main menu. Cutscenes letterbox the picture (black bars), gameplay
+// and menus never do. The front end (logos to the first time you play) has no
+// active character yet.
+bool UsedLens(float& fovV, float& hOverW) {
+    if (!(g_usedFov > 0.0f && g_usedHw > 0.0f)) return false;
+    fovV = g_usedFov, hOverW = g_usedHw;
+    return true;
+}
+unsigned StableCameras() { return g_stableRecords.load(); }
+unsigned StableCalls() { return g_stableCalls.load(); }
+bool Letterboxed() {
+    unsigned x = 0, y = 0, w = 0, h = 0;
+    return viewports::Picture(x, y, w, h) && y > 0;
+}
+bool InCutscene() { return Letterboxed(); }
+bool InLevelCutscene() { return false; }  // Harry Potter's in-level events: covered by the letterbox here
+bool InCauldron() { return false; }       // Harry Potter's loading screen only
+bool InIntro() {
+    // logos and intro until the game shows the main menu (27 records) - after
+    // that only a pause or a menu reads as "not playing"
+    static bool over = false;
+    if (!over && g_stableRecords.load() >= 22) over = true;
+    return !over;
+}
+bool FrontEnd() {
+    // the game builds its camera target (the active character) every frame
+    // while a level is loaded; none for 30 frames: logos, title, main menu
+    return !g_haveTarget || g_presentNo.load() - g_targetFrame.load() > 30;
+}
+bool CharacterPos(float out[3]) {
+    if (FrontEnd()) return false;
+    float p[3];
+    __try {
+        memcpy(p, reinterpret_cast<const void*>(g_base + 0x10C2310), sizeof(p));  // kCharacterPosRva
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    for (float v : p)
+        if (!(v == v) || v > 1e6f || v < -1e6f) return false;
+    if (p[0] == 0.0f && p[1] == 0.0f && p[2] == 0.0f) return false;
+    memcpy(out, p, sizeof(p));
+    return true;
+}
+bool NonInteractive() {
+    const unsigned r = g_stableRecords.load();
+    return (r != 0 && r <= 19) || FrontEnd();
+}
 unsigned CamerasLastFrame() { return g_camCountLast.load(); }
 
 bool MainCameraWorld(float out[16]) {
@@ -424,6 +490,7 @@ void NoteMotion() {
 
 void OnPresent() {
     if (!g_installed) return;
+    ++g_presentNo;
     const auto cfg = live_config::Get();
     const float raise = static_cast<float>(cfg->GetFloat("camera.debug_raise"));
     if (raise != g_raise) LOG_I("camera: debug_raise %.2f -> %.2f", g_raise, raise);
@@ -441,6 +508,24 @@ void OnPresent() {
     g_mainRecLast = g_mainRecThis;
     ReleaseSRWLockExclusive(&g_mainLock);
     NoteMotion();
+    // Scene fingerprint (from Harry Potter): BuildView calls, camera records and
+    // camera objects per frame; logged each time it holds for 30 frames, so
+    // menus, cutscenes, loading and gameplay can be told apart.
+    {
+        static unsigned candidate = ~0u, stable = 0, shown = ~0u;
+        const unsigned c = g_callsLast.load(), r = g_camCallsLast.load(), o = g_camCountLast.load();
+        const unsigned key = ((c & 0x3FF) << 20) | ((r & 0x3FF) << 10) | (o & 0x3FF);
+        if (key == candidate) {
+            if (stable >= 29) g_stableCalls = c, g_stableRecords = r, g_stableObjects = o;
+            if (++stable == 30 && key != shown) {
+                shown = key;
+                LOG_I("camera_hook: pattern now %u BuildView calls, %u camera records, %u camera objects per frame", c, r, o);
+            }
+        } else {
+            candidate = key;
+            stable = 0;
+        }
+    }
 
     // camdump: arm on the trigger file, record one frame, log it at the next Present.
     if (g_dumpActive.load()) {

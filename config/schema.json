@@ -251,14 +251,14 @@
       ],
       "section": "View",
       "label": "Sit where the game's camera is, or see the world as a model on a table",
-      "stage": 4
+      "stage": 2
     },
     "play.outside_view_fade": {
       "type": "bool",
       "default": true,
       "section": "View",
       "label": "Fade to black outside the game camera's own view",
-      "stage": 4
+      "stage": 2
     },
     "play.outside_view_window": {
       "type": "float",
@@ -267,14 +267,14 @@
       "max": 5.0,
       "section": "View",
       "label": "View box: how much you see around the game camera's picture",
-      "stage": 4
+      "stage": 2
     },
     "play.return_to_area": {
       "type": "bool",
       "default": true,
       "section": "Comfort",
       "label": "Fade and 'Return To Play Area' when you lean too far",
-      "stage": 4
+      "stage": 2
     },
     "table.world_scale": {
       "type": "float",
@@ -283,7 +283,7 @@
       "max": 1.0,
       "section": "Table",
       "label": "Size of the world on the table (starting value from Harry Potter)",
-      "stage": 5
+      "stage": 2
     },
     "hud.panel": {
       "type": "bool",
@@ -322,7 +322,7 @@
       "default": false,
       "section": "Cutscenes",
       "label": "Cutscenes as a 3D movie on that screen",
-      "stage": 8
+      "stage": 2
     },
     "cutscene.screen_3d_strength": {
       "type": "float",
@@ -331,14 +331,14 @@
       "max": 1.5,
       "section": "Cutscenes",
       "label": "3D movie strength",
-      "stage": 8
+      "stage": 2
     },
     "cutscene.fast_forward_hold": {
       "type": "bool",
       "default": true,
       "section": "Cutscenes",
       "label": "Hold A to fast-forward cutscenes",
-      "stage": 8
+      "stage": 2
     },
     "ui.vr_options": {
       "type": "bool",
@@ -466,11 +466,246 @@
       "label": "Speed blur off in VR (it blends in the last frame, which is the other eye)",
       "stage": 2
     },
-    "features.stereo_view": {
+    "comfort.vignette": {
+      "type": "bool",
+      "default": false,
+      "section": "Comfort",
+      "label": "Darken the edges of your view while the table slides faster than Harry runs",
+      "stage": 2
+    },
+    "comfort.vignette_strength": {
+      "type": "float",
+      "default": 0.5,
+      "min": 0.0,
+      "max": 1.0,
+      "section": "Comfort",
+      "label": "Vignette strength (how far the dark edge closes in)",
+      "stage": 2
+    },
+    "features.tabletop": {
       "type": "bool",
       "default": true,
       "section": "Features",
-      "label": "See the game in 3D from the game camera with head tracking (off: the flat screen only)",
+      "label": "Tabletop view (game world as a model on a table)",
+      "stage": 2
+    },
+    "input.stick_table_relative": {
+      "type": "bool",
+      "default": true,
+      "section": "Input",
+      "label": "Stick forward = away from you on the table (tabletop view)",
+      "stage": 2
+    },
+    "play.area_height_m": {
+      "type": "float",
+      "default": 0.2,
+      "min": 0.1,
+      "max": 2.0,
+      "section": "Table",
+      "label": "Play area: how far your head may move up/down before it fades (metres)",
+      "stage": 2
+    },
+    "play.area_radius_m": {
+      "type": "float",
+      "default": 0.2,
+      "min": 0.1,
+      "max": 2.0,
+      "section": "Table",
+      "label": "Play area: how far your head may move sideways/forwards before it fades (metres)",
+      "stage": 2
+    },
+    "play.outside_view_fade_width": {
+      "type": "float",
+      "default": 1.0,
+      "min": 0.02,
+      "max": 1.0,
+      "section": "Table",
+      "label": "How soft that fade is (bigger = starts at the edge and darkens more gradually)",
+      "stage": 2
+    },
+    "table.adjust_button": {
+      "type": "enum",
+      "default": "left_grip",
+      "values": [
+        "left_grip",
+        "right_grip"
+      ],
+      "section": "Table",
+      "label": "Hold this to adjust the table with the sticks",
+      "stage": 2
+    },
+    "table.adjust_in_vr": {
+      "type": "bool",
+      "default": true,
+      "section": "Table",
+      "label": "Adjust table height, turn and scale in VR while holding the adjust button",
+      "stage": 2
+    },
+    "table.align_to_game_camera": {
+      "type": "bool",
+      "default": true,
+      "section": "Table",
+      "label": "Turn the view to the game camera on new areas, cutscenes and camera cuts (one step, never a smooth spin)",
+      "stage": 2
+    },
+    "table.cutscene_default_view": {
+      "type": "bool",
+      "default": true,
+      "section": "Table",
+      "label": "Cutscenes use the default table height, turn and scale; your own view is kept and comes back afterwards",
+      "stage": 2
+    },
+    "table.cutscene_screen": {
+      "type": "bool",
+      "default": true,
+      "section": "Table",
+      "label": "Cutscenes play on a flat 16:9 screen with the game's own camera; the table comes back afterwards",
+      "stage": 2
+    },
+    "table.debug_game_view": {
+      "type": "bool",
+      "default": false,
+      "section": "Debug",
+      "label": "Test: table running but the game draws from its own camera (BUG-010)",
+      "stage": 2
+    },
+    "table.event_screen": {
+      "type": "bool",
+      "default": true,
+      "section": "Table",
+      "label": "In-level events where the game takes control, and the pause menu, also play on the flat 16:9 screen",
+      "stage": 2
+    },
+    "table.follow_deadzone_m": {
+      "type": "float",
+      "default": 0.02,
+      "min": 0.0,
+      "max": 0.2,
+      "section": "Table",
+      "label": "Character can move this far (m) before the table follows",
+      "stage": 2
+    },
+    "table.follow_speed": {
+      "type": "float",
+      "default": 0.5,
+      "min": 0.0,
+      "max": 1.0,
+      "section": "Table",
+      "label": "Table follow speed (0 = table stays put)",
+      "stage": 2
+    },
+    "table.height_offset_m": {
+      "type": "float",
+      "default": 0.0,
+      "min": -0.5,
+      "max": 0.5,
+      "section": "Table",
+      "label": "Table height: raise (+) or lower (-) the table, metres (set in VR by holding the adjust button)",
+      "stage": 2
+    },
+    "table.preview_distance_m": {
+      "type": "float",
+      "default": 0.4,
+      "min": 0.05,
+      "max": 2.0,
+      "section": "Table",
+      "label": "No-headset preview: viewer distance back from the table centre (m)",
+      "stage": 2
+    },
+    "table.preview_height_m": {
+      "type": "float",
+      "default": 0.45,
+      "min": 0.0,
+      "max": 2.0,
+      "section": "Table",
+      "label": "No-headset preview: viewer height above the table (m)",
+      "stage": 2
+    },
+    "table.turn_deg": {
+      "type": "float",
+      "default": 0.0,
+      "min": -180.0,
+      "max": 180.0,
+      "section": "Table",
+      "label": "Table turn in degrees (turns the model in place; set in VR)",
+      "stage": 2
+    },
+    "table.turn_limit_deg": {
+      "type": "float",
+      "default": 45.0,
+      "min": 0.0,
+      "max": 180.0,
+      "section": "Table",
+      "label": "Most the table may be turned either way (degrees)",
+      "stage": 2
+    },
+    "cutscene.screen_3d_distance": {
+      "type": "float",
+      "default": 1.2,
+      "min": 0.5,
+      "max": 20.0,
+      "section": "Cutscenes",
+      "label": "3D movie: distance (game units) of things that sit at the screen; nearer comes out, farther goes in",
+      "stage": 2
+    },
+    "cutscene.screen_3d_intro_distance": {
+      "type": "float",
+      "default": 0.36,
+      "min": 0.1,
+      "max": 20.0,
+      "section": "Cutscenes",
+      "label": "3D movie: the same distance for the intros at the start of the game (they are filmed much closer)",
+      "stage": 2
+    },
+    "dev.bridge_bench": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Time the headset picture copy every frame without a headset (BUG-001 measurement)",
+      "stage": 2
+    },
+    "dev.fast_forward": {
+      "type": "bool",
+      "default": false,
+      "section": "Diagnostics",
+      "label": "Developer: allow fast-forwarding the game clock (needs game restart; never with the headset on)",
+      "stage": 2
+    },
+    "dev.texture_dump": {
+      "type": "bool",
+      "default": false,
+      "section": "Diagnostics",
+      "label": "Developer: save every texture the game loads to lhpvr-texdump\\ (local analysis; needs game restart)",
+      "stage": 2
+    },
+    "dev.time_scale": {
+      "type": "float",
+      "default": 1.0,
+      "min": 0.25,
+      "max": 16.0,
+      "section": "Diagnostics",
+      "label": "Developer: game clock speed (1 = normal; needs dev.fast_forward)",
+      "stage": 2
+    },
+    "vr.copy_worker": {
+      "type": "bool",
+      "default": false,
+      "section": "Rendering",
+      "label": "Copy eye images on a worker thread (experimental; needs game restart)",
+      "stage": 2
+    },
+    "vr.right_eye_first": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Draw the right eye first in each pair (BUG-019 test)",
+      "stage": 2
+    },
+    "vr.upload_worker": {
+      "type": "bool",
+      "default": false,
+      "section": "Rendering",
+      "label": "Upload eye pictures on a helper thread (experimental, measured no gain on classic D3D9; needs game restart)",
       "stage": 2
     }
   }

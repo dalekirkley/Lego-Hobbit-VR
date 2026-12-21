@@ -30,7 +30,9 @@
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
 #include "render/ex_pools.h"
-#include "render/stereo_view.h"
+#include "render/osd.h"
+#include "render/tabletop.h"
+#include "render/vignette.h"
 #include "render/viewports.h"
 #include "vr/xr_bridge.h"
 
@@ -347,6 +349,8 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         lhobvr::mem_scan::OnPresent();
         lhobvr::mem_scan::DrawPointMarker(dev);  // shows in frame grabs on purpose
     }
+    lhobvr::vignette::OnPresent(dev);    // comfort vignette, before the shot and the eye copy (Harry Potter)
+    lhobvr::osd::OnPresent(dev);         // view-window readout (Harry Potter)
     lhobvr::frame_grab::OnPresent(dev);  // before the marker: a clean picture of the game
     lhobvr::xr_bridge::OnPresent(dev);   // this frame's picture -> the headset (before the marker)
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
@@ -354,14 +358,14 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhobvr::xinput_hook::OnPresent();
     lhobvr::camera_hook::OnPresent();
     WatchFront();
-    lhobvr::stereo_view::OnPresent();    // after the bridge: the camera for the next frame's eye
+    lhobvr::tabletop::OnPresent();       // after the bridge: the camera for the next frame's eye (Harry Potter's views)
     lhobvr::time_scale::OnPresent();
     {   // the eye a frame is drawn for is set here, on the Present thread; the
         // cameras must be built on the same thread (render thread off), or a
         // picture could belong to the other eye
         static DWORD s_warned = 0;
         const DWORD camThread = lhobvr::camera_hook::CameraThread();
-        if (lhobvr::stereo_view::Active() && camThread && camThread != GetCurrentThreadId() &&
+        if (lhobvr::tabletop::Active() && camThread && camThread != GetCurrentThreadId() &&
             GetTickCount() - s_warned > 10000) {
             s_warned = GetTickCount();
             LOG_W("ASSERT: cameras are built on thread %lu but pictures are presented on thread %lu - the eyes may be "
