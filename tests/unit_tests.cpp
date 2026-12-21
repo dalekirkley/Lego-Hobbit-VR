@@ -1,3 +1,6 @@
+#include "input/vr_gamepad.h"
+#undef near  // windows.h macros
+#undef far
 // Unit checks for pure logic: config parsing/validation and hashing.
 // Run: build\bin\Release\unit_tests.exe  (exit code 0 = all passed)
 #include <cmath>
@@ -192,6 +195,64 @@ int main() {
     // Known build table
     CHECK(FindKnownBuild("072E25E2C0BE8619D92ACD4AE14319164D2EE1CDB1425A295EC2E0F6E2F5C998") != nullptr);
     CHECK(FindKnownBuild("00") == nullptr);
+
+    {   // Stage 3: VR controllers -> virtual gamepad
+        using namespace lhobvr::vr_gamepad;
+        const auto close = [](float x, float y) { return std::fabs(x - y) < 1e-3f; };
+        FearVrInputState s{};
+        s.moveX = 1.0f; s.moveY = -0.5f; s.turnX = -1.0f;
+        s.buttons = FEARVR_IB_RIGHT_PRIMARY | FEARVR_IB_LEFT_SECONDARY | FEARVR_IB_LEFT_MENU;
+        s.trigger[FEARVR_HAND_RIGHT] = 1.0f;
+        s.squeeze[FEARVR_HAND_LEFT] = 0.9f;
+        XINPUT_GAMEPAD p = Map(s, false);  // right-handed: as a gamepad
+        CHECK(p.sThumbLX == 32767 && p.sThumbLY == -16384 && p.sThumbRX == -32767);
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_LEFT_SHOULDER));
+        CHECK(p.bRightTrigger == 255 && p.bLeftTrigger == 0);
+        p = Map(s, true);  // left-handed: every binding mirrored
+        CHECK(p.sThumbLX == -32767 && p.sThumbRX == 32767 && p.sThumbRY == -16384);
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_RIGHT_SHOULDER));
+        CHECK(p.bLeftTrigger == 255 && p.bRightTrigger == 0);
+        XINPUT_GAMEPAD a{}, b{};
+        a.wButtons = XINPUT_GAMEPAD_A; a.sThumbLX = 1000;
+        b.wButtons = XINPUT_GAMEPAD_B; b.sThumbLX = -20000; b.bLeftTrigger = 9;
+        const XINPUT_GAMEPAD m = Merge(a, b);
+        CHECK(m.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B) && m.sThumbLX == -20000 && m.bLeftTrigger == 9);
+        float amp = 0;
+        CHECK(RumbleHands(65535, 0, true, amp) == FEARVR_HAND_MASK_RIGHT && close(amp, 1.0f));
+        CHECK(RumbleHands(0, 32768, false, amp) == FEARVR_HAND_MASK_RIGHT && amp > 0.49f && amp < 0.51f);
+        CHECK(RumbleHands(0, 0, false, amp) == 0);
+        // menu mode (input.menu_either_hand): off-hand face buttons act as A/B, either stick navigates
+        p = Map(s, true, true);
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_RIGHT_SHOULDER));
+        CHECK(p.sThumbLX == 32767 && p.sThumbLY == -16384 && p.sThumbRX == 0 && p.sThumbRY == 0);
+        FearVrInputState t{};
+        t.buttons = FEARVR_IB_LEFT_PRIMARY;  // the left (dominant) lower button stays A
+        CHECK(Map(t, true, true).wButtons == XINPUT_GAMEPAD_A && Map(t, true, false).wButtons == XINPUT_GAMEPAD_A);
+        // Steam Frame controllers: labelled buttons, View = Back, Menu = Start
+        FearVrInputState f{};
+        f.flags = FEARVR_IF_VALID | FEARVR_IF_FOCUSED | FEARVR_IF_FRAME_PROFILE;
+        f.moveX = 1.0f; f.turnY = 1.0f;
+        f.buttons = FEARVR_IB_RIGHT_PRIMARY | FEARVR_IB_RIGHT_Y | FEARVR_IB_RIGHT_MENU | FEARVR_IB_LEFT_VIEW |
+                    FEARVR_IB_LEFT_DPAD_DOWN | FEARVR_IB_LEFT_BUMPER;
+        f.trigger[FEARVR_HAND_LEFT] = 1.0f;
+        p = Map(f, false, true);  // right-handed: an Xbox pad
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK |
+                             XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_LEFT_SHOULDER));
+        CHECK(p.sThumbLX == 32767 && p.sThumbRY == 32767 && p.bLeftTrigger == 255 && p.bRightTrigger == 0);
+        p = Map(f, true, true);  // left-handed: sides swap, d-pad down = A, labels unchanged
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK |
+                             XINPUT_GAMEPAD_RIGHT_SHOULDER));
+        CHECK(p.sThumbLY == 32767 && p.sThumbRX == 32767 && p.bRightTrigger == 255 && p.bLeftTrigger == 0);
+        p = Map(f, true, true, true);  // input.left_stick_walks: left-handed, but the left stick still walks
+        CHECK(p.sThumbLX == 32767 && p.sThumbRY == 32767 && p.bRightTrigger == 255);
+        FearVrInputState g = f;
+        g.flags = FEARVR_IF_VALID | FEARVR_IF_FOCUSED;  // generic controllers too
+        g.buttons = 0;
+        p = Map(g, true, false, true);
+        CHECK(p.sThumbLX == 32767 && p.sThumbRY == 32767);
+        f.buttons = FEARVR_IB_LEFT_DPAD_LEFT | FEARVR_IB_LEFT_DPAD_UP | FEARVR_IB_LEFT_DPAD_RIGHT;
+        CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
+    }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;

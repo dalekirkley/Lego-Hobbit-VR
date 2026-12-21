@@ -194,7 +194,7 @@
       "default": true,
       "section": "Input",
       "label": "Play with the VR controllers (they act as a gamepad)",
-      "stage": 3
+      "stage": 2
     },
     "input.dominant_hand": {
       "type": "enum",
@@ -205,35 +205,42 @@
       ],
       "section": "Input",
       "label": "Main hand",
-      "stage": 3
+      "stage": 2
     },
     "input.left_stick_walks": {
       "type": "bool",
       "default": true,
       "section": "Input",
       "label": "The left stick always walks, whichever hand is the main one",
-      "stage": 3
+      "stage": 2
+    },
+    "diagnostics.input_log": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "Log every change of what the game sees on the gamepad (for bug reports)",
+      "stage": 2
     },
     "input.swap_hands_combo": {
       "type": "bool",
       "default": true,
       "section": "Input",
       "label": "Hold both grips + both triggers for 2 s to swap hands",
-      "stage": 3
+      "stage": 2
     },
     "input.vr_rumble": {
       "type": "bool",
       "default": true,
       "section": "Input",
       "label": "Controller rumble when the game rumbles",
-      "stage": 3
+      "stage": 2
     },
     "input.menu_either_hand": {
       "type": "bool",
       "default": true,
       "section": "Input",
       "label": "Either hand works in menus",
-      "stage": 3
+      "stage": 2
     },
     "play.view": {
       "type": "enum",

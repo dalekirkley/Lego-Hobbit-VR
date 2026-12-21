@@ -62,3 +62,9 @@ Fix: new setting `vr.show_game_window` (default on). When the mod switches the g
 Status: open (watch) | Severity: 4 | Stage: 2 | Reported: Claude, 2026-12-20
 What: the check added in Stage 2 fired once at the start of a scene (the opening fly-through, 20:05:35, and once in PLAYTEST-2 at 19:58:43): one camera was built on a thread other than the one that draws. Every other frame came from the drawing thread.
 Likely cause: a loading thread builds one camera before the first frame of a scene; harmless if it is only ever one frame. Watch for: doubled or swapped eyes for an instant when a scene starts.
+
+### BUG-007: Steam Frame controllers do nothing in VR
+Status: fixed, waiting for PLAYTEST-2 | Severity: 1 (no way to play; the game had to be force-quit) | Stage: 2 | Reported: PLAYTEST-2 second try, 2026-12-20
+Evidence: the game window was in front all the time (BUG-005 fix worked); no controller input reached the game. The error lines at 20:30:46 came from the user's force quit, not a crash.
+Cause: with the headset program running, SteamVR gives the controllers to it (OpenXR), not to the game as a gamepad. The headset program already reads them; the game side that turns them into a gamepad was Harry Potter's Stage 3 and had not been ported. PLAYTEST-2 wrongly said the controllers would act as a gamepad.
+Fix: ported Harry Potter's controller layer (D-013): `input/vr_gamepad.h` (Steam Frame layout, left-handed default, menu mode, rumble) and the merge in `xinput_hook` (gamepad + controllers + test scripts on pad 0), L3+R3 recentre, the grips+triggers hand swap and the input log. Settings `input.vr_controllers`, `input.dominant_hand`, `input.left_stick_walks`, `input.swap_hands_combo`, `input.vr_rumble`, `input.menu_either_hand`, `diagnostics.input_log`. 20 controller unit checks from Harry Potter pass. Not checkable without the headset.

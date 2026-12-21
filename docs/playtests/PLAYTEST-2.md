@@ -1,7 +1,7 @@
 # PLAYTEST-2: first look in the headset (3D from the game camera)
 
 **Time:** about 20 minutes. **Headset:** yes, Steam Frame, seated.
-**What's being tested:** the game now goes to your headset in 3D. In logos, menus and loading you see a flat screen floating in front of you. Once there is a game scene, you see it in 3D from where the game camera is, and you can look around with your head. The horizon stays level even when the game camera tilts. Your controllers don't do anything VR-specific yet (that's Stage 3), so play with a gamepad, or with the Steam Frame controllers acting as one.
+**What's being tested:** the game now goes to your headset in 3D. In logos, menus and loading you see a flat screen floating in front of you. Once there is a game scene, you see it in 3D from where the game camera is, and you can look around with your head. The horizon stays level even when the game camera tilts. Your **Steam Frame controllers work as a gamepad**: the labelled buttons do what they say (A, B, X, Y, Menu = Start, View = Back), the left stick walks. This is Harry Potter's finished controller code, brought forward after the second try. A real gamepad works too.
 
 **Already checked by Claude without you** (a "pretend headset" run in the Erebor hub):
 - The game draws 144 pictures a second: one per eye, 72 for each, the Steam Frame's rate. Hardly any headset frames are missed.
@@ -27,11 +27,11 @@
 | # | Do this | You should see | Result |
 |---|---|---|---|
 | 1 | Sit down, put the headset on, and start **LEGO The Hobbit** from your Steam library (in the headset, or click it on the PC first). | After a few seconds a **flat screen** floats in front of you with the logos and then the title. | |
-| 2 | Press a button on your gamepad. If nothing happens: open the SteamVR menu (Steam button), choose **Desktop**, and click the game window once. | The game responds. Tell me if you needed the click. (This failed on the first try, BUG-005: the game window was hidden. It now shows on your monitor.) | |
+| 2 | Press **A** on the right Steam Frame controller. | The game responds (skips the logo or moves on). If nothing happens, tell me; the log says why. | |
 | 3 | **Load Game → slot 3** (the save from PLAYTEST-1). Please don't load slots 1 or 2: the game autosaves into whichever slot you load. | The loading screens show on the flat screen or in 3D. Either is fine; note which. | |
 | 4 | Once you control a character, sit still and look straight ahead. | The scene in **3D**, seen from just behind the character like the normal game view, horizon level. Both eyes agree: no double image. | |
 | 5 | Slowly lean left, right, forward and back, and turn your head. | The world **stays still** while your head moves in it, 1:1 with your head. | |
-| 6 | If "straight ahead" isn't where the game view is, use SteamVR's own **Recenter** (Steam button → recenter view). | The game view jumps to sit in front of you. | |
+| 6 | If "straight ahead" isn't where the game view is, press both sticks in (L3 + R3) and hold for half a second. | The game view jumps to sit in front of you. | |
 | 7 | Walk the character around for a minute. | The view travels with the game camera as it follows the character. Note anything that feels uncomfortable, such as turns or speed. | |
 | 8 | How big does the world look? | Tell me: tiny toy / about right / too big. | |
 | 9 | Look at shadows, glows, fire, water and shiny floors. Close one eye, then the other. | Each looks the **same in both eyes**: nothing only one eye sees, nothing smeared or doubled. | |
@@ -47,3 +47,4 @@ When you're done, say "PLAYTEST-2 done", plus your answers to items 8, 12 and 13
 
 ## Results
 **2026-12-20, first try (19:54-19:59):** stopped at item 2. The picture reached the headset in 3D, but neither the gamepad nor the controllers worked, and there was no game window to click, so the game had to be force-quit. Cause: the game window was hidden (BUG-005, sev-1). Fixed: the window now shows on the monitor and comes to the front. Try again from item 1.
+**2026-12-20, second try (20:27-20:30):** the game window was in front the whole time (BUG-005 fix worked), but the Steam Frame controllers did nothing, and the game was force-quit. Cause: while the headset program runs, SteamVR gives the controllers to it, not to the game as a gamepad; passing them on is Harry Potter's Stage 3 code, which hadn't been brought over (BUG-007). Fixed by porting it now. Try again from item 1.
