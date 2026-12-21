@@ -10,7 +10,7 @@ Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) buil
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
 🐞 Open bugs   BUG-012 (flicks to the cinema screen; fix 2 installed) · BUG-013 (judder at supersampling 1.5; back to 1.0) · BUG-010 (curved screen; fixed by hiding the game window, one more check) · BUG-009 (follows BUG-010) · BUG-005 / BUG-008 (fixed, need your check) · BUG-004 (sev-3) · BUG-006 (sev-4)
-▶ Next   You: rerun PLAYTEST-2D (sharpness is back to 1.0; the game window stays hidden, so quit through Pause → Quit Game). Me: wait.
+▶ Next   You: rerun PLAYTEST-2D at sharpness 1.5 (set for you). Me: read which part of the hand-over waits, from the new timings.
 
 ---
 

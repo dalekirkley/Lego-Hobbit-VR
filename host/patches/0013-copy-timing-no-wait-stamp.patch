@@ -1,0 +1,77 @@
+diff --git a/src/host64/ipc_bridge.cpp b/src/host64/ipc_bridge.cpp
+index 26dcccf..524ebce 100644
+--- a/src/host64/ipc_bridge.cpp
++++ b/src/host64/ipc_bridge.cpp
+@@ -408,11 +408,13 @@ bool IpcBridge::ConsumeLatestPair() {
+         return false;
+     }
+     consecutiveOpenFailures_ = 0;
++    const auto tOpen = std::chrono::steady_clock::now();
+ 
+     for (std::uint32_t eye = 0; eye < FEARVR_EYE_COUNT; ++eye) {
+         context_->CopyResource(privateEye_[eye].texture.Get(),
+                                pending_->source[eye].Get());
+     }
++    const auto tCopy = std::chrono::steady_clock::now();
+     {   // LEGO Hobbit VR (patch 0010): read the stamp pixel of what we just copied
+         CheckStamps();
+         const int r = stampHead_;
+@@ -455,8 +457,19 @@ bool IpcBridge::ConsumeLatestPair() {
+     pending_->slotIndex = slotIndex;
+     pending_->frameId = frameId;
+     pending_->generation = generation;
++    const auto tStamp = std::chrono::steady_clock::now();
+     context_->End(pending_->completion.Get());
+     context_->Flush();
++    {
++        const auto us = [](auto a, auto b) {
++            return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(b - a).count());
++        };
++        const auto tEnd = std::chrono::steady_clock::now();
++        copyStats_.openMaxUs = (std::max)(copyStats_.openMaxUs, us(copyStart, tOpen));
++        copyStats_.copyMaxUs = (std::max)(copyStats_.copyMaxUs, us(tOpen, tCopy));
++        copyStats_.stampMaxUs = (std::max)(copyStats_.stampMaxUs, us(tCopy, tStamp));
++        copyStats_.flushMaxUs = (std::max)(copyStats_.flushMaxUs, us(tStamp, tEnd));
++    }
+ 
+     const auto copyMicroseconds =
+         static_cast<std::uint64_t>(
+@@ -492,7 +505,10 @@ void IpcBridge::CheckStamps() {
+     stampUsed_[r] = false;
+     for (int eye = 0; eye < 2; ++eye) {
+         D3D11_MAPPED_SUBRESOURCE m{};
+-        if (!stampTex_[eye][r] || FAILED(context_->Map(stampTex_[eye][r].Get(), 0, D3D11_MAP_READ, 0, &m))) continue;
++        if (!stampTex_[eye][r] || FAILED(context_->Map(stampTex_[eye][r].Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m))) {
++            ++copyStats_.stampSkipped;  // BUG-013: never wait for the GPU here (was a blocking read)
++            continue;
++        }
+         const std::uint32_t px = *static_cast<const std::uint32_t*>(m.pData);
+         context_->Unmap(stampTex_[eye][r].Get(), 0);
+         if ((px >> 24) != 0xA5) {  // not stamped (stamp off, or a flat-screen frame)
+diff --git a/src/host64/ipc_bridge.h b/src/host64/ipc_bridge.h
+index b6ade1a..1e9e321 100644
+--- a/src/host64/ipc_bridge.h
++++ b/src/host64/ipc_bridge.h
+@@ -22,6 +22,9 @@ struct BridgeCopyStats {
+     std::uint64_t samples{0};
+     std::uint64_t totalMicroseconds{0};
+     std::uint64_t maxMicroseconds{0};
++    // LEGO Hobbit VR (BUG-013): the worst time of each part of the copy step
++    std::uint64_t openMaxUs{0}, copyMaxUs{0}, stampMaxUs{0}, flushMaxUs{0};
++    std::uint64_t stampSkipped{0};  // stamp reads skipped because the GPU wasn't done (never waits now)
+ };
+ 
+ class IpcBridge {
+diff --git a/src/host64/openxr_host.cpp b/src/host64/openxr_host.cpp
+index a668879..6837d71 100644
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1612,6 +1612,8 @@ private:
+                 << " copy_avg_us="
+                 << average(copy.totalMicroseconds, copy.samples)
+                 << " copy_max_us=" << copy.maxMicroseconds
++                << " copy_parts_max_us=" << copy.openMaxUs << "/" << copy.copyMaxUs << "/" << copy.stampMaxUs << "/" << copy.flushMaxUs
++                << " stamp_skipped=" << copy.stampSkipped
+                 << " frame_cpu_max_us=" << frameCpuMaxMicroseconds_
+                 << " swap_wait_max_us=" << swapWaitMaxMicroseconds_
+                 << " input_max_us=" << inputMaxMicroseconds_
