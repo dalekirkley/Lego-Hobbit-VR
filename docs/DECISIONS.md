@@ -112,3 +112,16 @@ Fixed on the way: the draw sets the last line from what it printed, and the prin
 Safety: hooks only on build 475949 after checking the printer's 16 opening bytes, the draw's and control's opening bytes (addresses masked), and the call before exe+0x9A9174. Otherwise only the View door works.
 This also covers most of `game_font`'s point: the rows are in the game's own lettering.
 Checked (pretend headset): line shows and highlights; rows open with all 7 lines; page 2 and back; B returns to the pause menu on our line; View Map opens the map, Options opens Options, Quit Game asks "Quit Game?" (cancelled); View held in the pause menu opens the rows; Start while open resumes and closes them. Real saves unchanged.
+
+### D-019 — The rest of Harry Potter's pieces: what was ported and why the others were not
+Date: 2026-12-21  Stage: 2 (port, D-013)
+Ported:
+- `sleep_watch` (logs who makes the drawing thread sleep). It found the only Sleep on the drawing thread: the frame limiter at exe+0x152A40 (build 475949). The limiter aims for 10,000 fps (no limit), but caps at 60 fps while [[exe+0x168E8A4]+0x74] is zero (startup screens and loading). Every eye is a game frame, so 60 would halve the headset's rate.
+- `load_cap` → `perf.no_loading_cap` (default on, live). It makes the jump that picks 60 unconditional (`jne` → `jmp` at exe+0x152B1F) after checking the surrounding code bytes. Confirmed: with it on, the drawing thread no longer sleeps (sleep_watch logged 1..16 ms sleeps from exe+0x152BDE before, none after).
+- `hitch_probe` (`diagnostics.hitch_probe`): it logs stutters with what happened in them. Harry Potter's version timed d3dx9_41; The Hobbit compiles through `D3DCompile` (D3DCOMPILER_43.dll), so that call is timed instead. The probe leaves CreateVertexShader to `hud_panel`.
+Not ported:
+- `shader_pairs` / `shader_rules`: in a whole run from start-up into a level, the game made 0 `D3DCompile` calls (its shaders come pre-built). Its CachedShaders folder stays empty. There is no compile stall to hide.
+- `motion_blur`: The Hobbit does have shader motion blur (`vs_prevView`), but it also has a `MotionBlurEnabled` switch in pcconfig.txt, which the mod already turns off in VR (D-012, `render.no_motion_blur`). Harry Potter had no such switch. If smearing is still seen in the headset, port it then.
+- `recon`, `ctab`, `watch`: tools for finding the camera, which is already found (camera_hook). `ex_survey`: sizing for the D3D9Ex switch, which ex_pools already covers.
+- `target_ring`: Harry Potter's spell-target rings. Port it only if The Hobbit shows a floating aiming ring.
+

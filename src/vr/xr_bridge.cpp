@@ -1,5 +1,6 @@
 ﻿#include "vr/xr_bridge.h"
 #include "diagnostics/sleep_watch.h"
+#include "diagnostics/hitch_probe.h"
 
 #include <vector>
 #include <windows.h>
@@ -958,7 +959,7 @@ void OnPresent(IDirect3DDevice9* game) {
         g_eyeCreates[e] = g_lastCreates;
         g_eyeCreateMs[e] = g_lastCreateMs;
         g_eyeLockMs[e] = g_lastLockMs;
-        g_eyeParts[e][0] = g_eyeParts[e][1] = g_eyeParts[e][2] = 0.0;
+        hitch_probe::LastParts(g_eyeParts[e][0], g_eyeParts[e][1], g_eyeParts[e][2]);  // Harry Potter's frame parts
         g_eyeSlept[e] = g_lastSlept;
     }
     if (job.kind == Kind::Stereo) {

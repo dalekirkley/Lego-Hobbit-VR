@@ -70,6 +70,7 @@ add_library(lhobvr_d3d9 SHARED
   src/diagnostics/mem_scan.cpp
   src/diagnostics/sleep_watch.cpp
   src/core/load_cap.cpp
+  src/diagnostics/hitch_probe.cpp
   src/input/xinput_hook.cpp
   src/render/d3d9_hooks.cpp
   src/render/camera_hook.cpp

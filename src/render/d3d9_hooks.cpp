@@ -19,6 +19,7 @@
 #include "core/config.h"
 #include "diagnostics/sleep_watch.h"
 #include "core/load_cap.h"
+#include "diagnostics/hitch_probe.h"
 #include "core/entry.h"
 #include "core/status.h"
 #include "core/game_settings.h"
@@ -395,8 +396,15 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     QueryPerformanceCounter(&modEnd);
     QueryPerformanceFrequency(&qpf);
     lhobvr::frame_stats::AddModMs((modEnd.QuadPart - modStart.QuadPart) * 1000.0 / qpf.QuadPart);
+    lhobvr::hitch_probe::OnPresent((modEnd.QuadPart - modStart.QuadPart) * 1000.0 / qpf.QuadPart);
+    LARGE_INTEGER p0, p1, p2;
+    QueryPerformanceCounter(&p0);
     const HRESULT hr = g_realPresent(dev, src, dst, wnd, dirty);
+    QueryPerformanceCounter(&p1);
     lhobvr::time_scale::FrameBoundary(cfg->GetBool("vr.even_frame_clock") && lhobvr::xr_bridge::HeadsetPaced());
+    QueryPerformanceCounter(&p2);
+    lhobvr::hitch_probe::NotePresent((p1.QuadPart - p0.QuadPart) * 1000.0 / qpf.QuadPart,
+                                     (p2.QuadPart - p1.QuadPart) * 1000.0 / qpf.QuadPart);
     lhobvr::frame_stats::AfterPresent(dev);
     return ShieldPresentResult(hr);
 }
@@ -540,7 +548,8 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         lhobvr::vr_options::Install();  // "VR Options" line in the pause menu (ui.vr_options)
         lhobvr::time_scale::Install();
         lhobvr::sleep_watch::Install();
-        lhobvr::load_cap::Install();     // the game's 60 fps cap (perf.no_loading_cap)  // who makes the drawing thread sleep (Harry Potter)
+        lhobvr::load_cap::Install();
+        lhobvr::hitch_probe::Install(*out, true);  // stutter probe (diagnostics.hitch_probe); hud_panel keeps CreateVertexShader     // the game's 60 fps cap (perf.no_loading_cap)  // who makes the drawing thread sleep (Harry Potter)
         if (VrOn()) lhobvr::xr_bridge::OnDeviceCreated(*out);  // only in the game, not the test programs
         ShowGameWindow(pp && pp->hDeviceWindow ? pp->hDeviceWindow : focus, pp);
         lhobvr::crash_log::Install();

@@ -1,16 +1,16 @@
 # Phase plan
 
-## Status: LEGO The Hobbit VR, 2026-12-20
-Mode: agentic | Gate: hard | Stage 2 of 10 built; PLAYTEST-2 (first headset test) stopped at item 2 (BUG-005, fixed); second try waiting on you
+## Status: LEGO The Hobbit VR, 2026-12-21
+Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) built; one headset test of all of it waiting on you
 
-✅ Done   Game checked · reuse map · backups · Stage 0: mod loads, marker, safe mode, uninstall, speed (PLAYTEST-0 passed) · Stage 1: the mod holds the game camera and finds the active character (PLAYTEST-1 passed)
-🔧 Built, not yet tested by you   3D picture in the headset from the game camera, with head tracking and the headset's lens; menus on a flat screen; headset picture size; blur effects off in VR → PLAYTEST-2 waiting on you (~20 min, headset)
-🚧 In progress   Nothing: waiting for PLAYTEST-2
-⬜ Not started   Controllers · comfort (view-edge fade, recentre button, Return To Play Area) · HUD panel · cutscene screen · VR Options · installer
-❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
+✅ Done   Game checked · reuse map · backups · Stage 0 (PLAYTEST-0 passed) · Stage 1 (PLAYTEST-1 passed) · controllers work (your check, BUG-007)
+🔧 Built, not yet tested by you   3D picture in the headset · table-top and game-camera views, view-edge fade, free camera, Return To Play Area · cutscenes on a flat screen + fast-forward · HUD panel · VR Options (pause-menu line, or hold View) · loading-screen speed (60 fps cap skipped) · quit crash fix (BUG-008)
+🚧 In progress   Nothing: the port is done
+⬜ Not started   Installer and the rest of Stages 3-10 checks
+❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
-🐞 Open bugs   BUG-005 (sev-1, fixed, needs your check): gamepad ignored, game window hidden · BUG-004 (sev-3, known limit): HUD, menus over the 3D scene and cutscene cuts later · BUG-006 (sev-4, watch)
-▶ Next   You: run PLAYTEST-2 again from item 1 (~20 min, headset). Me: wait for your results.
+🐞 Open bugs   BUG-005 / BUG-008 (sev-1, fixed, need your check) · BUG-004 (sev-3, known limit) · BUG-006 (sev-4, watch)
+▶ Next   Me: install the mod and write one playtest covering everything built. You: run it (~25 min, headset).
 
 ---
 
@@ -67,8 +67,9 @@ Every Harry Potter part The Hobbit lacks, in this order. "Re-find" means it uses
 - [x] (built 2026-12-20, fake-headset checked; headset test pending) Cutscenes on a flat screen, cutscene fast-forward (`cutscene_ff`)
 - [x] (built 2026-12-20, fake-headset checked; headset test pending) HUD panel (`hud_panel`): no addresses needed - found by the final filter shader (D-016)
 - [x] (built 2026-12-21, fake-headset checked; headset test pending) VR Options (`ui.vr_options`): a "VR Options" line in the game's pause menu after Options (D-018), or hold View 1 s anywhere (D-017)
-- [ ] VR Options in the game's pause menu (`vr_options`) and the game's own font (`game_font`): 9 addresses to re-find
-- [ ] Shader stutter fix (`shader_pairs`, `shader_rules`), loading cap (`load_cap`, 3 addresses), effects survey and stutter probes (`recon`, `ctab`, `target_ring`, `motion_blur`, `watch`, `sleep_watch`, `hitch_probe`, `ex_survey`)
+- [x] (2026-12-21) VR Options in the game's pause menu: built as above (D-018), in the game's own font; `game_font` (the font for the Return To Play Area message) not ported, the mod's own letters are used (D-017)
+- [x] (built 2026-12-21, fake-headset checked; headset test pending) Loading cap (`perf.no_loading_cap`): the game's 60 fps cap on startup screens and while loading is skipped (D-019)
+- [x] (2026-12-21) Stutter probes `sleep_watch` and `hitch_probe` ported (`diagnostics.hitch_probe`); no runtime shader compiles in The Hobbit, so `shader_pairs` / `shader_rules` have nothing to fix; motion blur already off by the game's own switch (D-012), so `motion_blur` not needed; `recon`, `ctab`, `watch`, `ex_survey` (camera-finding and sizing tools, that work is done) and `target_ring` (Harry Potter's spell rings) not ported (D-019)
 - Not ported: `portraits` (Hogwarts' moving paintings) and `collision_guard` (a fix for one Harry Potter crash); only if The Hobbit shows the same problem.
 
 ### Stage 3: controllers
