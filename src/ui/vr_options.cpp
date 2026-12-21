@@ -73,7 +73,7 @@ bool g_hooked = false;
 
 enum Row {
     kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowHud, kRowHudDist, kRowHudSize,
-    kRowHand, kRowArea, kRowReset, kRowMore, kRowBack, kRowClose, kRowCount
+    kRowHand, kRowArea, kRowSame, kRowReset, kRowMore, kRowBack, kRowClose, kRowCount
 };
 // In the pause menu: two pages, as in Harry Potter (more lines run into the
 // game's own pause screen info).
@@ -85,7 +85,7 @@ constexpr Row kPages[2][kPageLines] = {
 constexpr int kMoreLine = 5;  // kRowMore on the first page
 // Drawn by the mod (View held): one list.
 constexpr Row kList[] = {kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowHud, kRowHudDist,
-                         kRowHudSize, kRowHand, kRowArea, kRowReset, kRowClose};
+                         kRowHudSize, kRowHand, kRowArea, kRowSame, kRowReset, kRowClose};
 constexpr int kListLines = sizeof(kList) / sizeof(kList[0]);
 constexpr uint32_t kHoldMs = 1000;
 constexpr const char* kEntry = "VR Options";
@@ -114,7 +114,7 @@ int CurrentRow() {
     return c >= 0 && c < kListLines ? kList[c] : -1;
 }
 bool IsSwitch(int row) {  // two choices: one push changes it, no repeat while held
-    return row == kRowFree || row == kRowMovie || row == kRowHud || row == kRowHand || row == kRowArea;
+    return row == kRowFree || row == kRowMovie || row == kRowHud || row == kRowHand || row == kRowArea || row == kRowSame;
 }
 bool FreeCamera() { return live_config::Get()->GetString("play.view") == "table"; }
 bool Movie3D() { return live_config::Get()->GetBool("cutscene.screen_3d"); }
@@ -191,7 +191,7 @@ void ResetAll() {
     g_dirty = false;
     const bool ok = live_config::ResetToDefaults({"play.view", "cutscene.screen_3d", "cutscene.screen_3d_strength",
                                                   "hud.panel", "hud.panel_show", "hud.panel_distance", "hud.panel_width",
-                                                  "input.dominant_hand", "play.return_to_area"});
+                                                  "input.dominant_hand", "play.return_to_area", "vr.pair_same_moment"});
     LOG_I("vr_options: all rows reset to defaults%s", ok ? "" : " - FAILED to write lhobvr.ini");
 }
 
@@ -231,6 +231,10 @@ void Change(int row, int dir) {
         const bool on = !live_config::Get()->GetBool("play.return_to_area");
         live_config::Save({{"play.return_to_area", on ? "true" : "false"}});
         LOG_I("vr_options: return to play area %s", on ? "on" : "off");
+    } else if (row == kRowSame) {  // vr.pair_same_moment (BUG-014)
+        const bool on = !live_config::Get()->GetBool("vr.pair_same_moment");
+        live_config::Save({{"vr.pair_same_moment", on ? "true" : "false"}});
+        LOG_I("vr_options: eyes same moment %s", on ? "on" : "off");
     }
 }
 
@@ -259,6 +263,7 @@ void BuildRows() {
     snprintf(g_text[kRowHudSize], sizeof(g_text[0]), "HUD Size  %.1f", cfg->GetFloat("hud.panel_width"));
     snprintf(g_text[kRowHand], sizeof(g_text[0]), "Main Hand  %s", LeftHand() ? "Left" : "Right");
     snprintf(g_text[kRowArea], sizeof(g_text[0]), "Return To Play Area  %s", cfg->GetBool("play.return_to_area") ? "On" : "Off");
+    snprintf(g_text[kRowSame], sizeof(g_text[0]), "Eyes Same Moment  %s", cfg->GetBool("vr.pair_same_moment") ? "On" : "Off");
     snprintf(g_text[kRowReset], sizeof(g_text[0]), "%s", g_reset == Reset::kAsk ? "Press A Again To Reset" :
              g_reset == Reset::kDone ? "Reset Done" : "Reset To Defaults");
     snprintf(g_text[kRowMore], sizeof(g_text[0]), "HUD And Controls");
