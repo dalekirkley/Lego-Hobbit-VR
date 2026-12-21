@@ -77,11 +77,13 @@ enum Row {
 };
 // In the pause menu: two pages, as in Harry Potter (more lines run into the
 // game's own pause screen info).
-constexpr int kPageLines = 7;
-constexpr Row kPages[2][kPageLines] = {
-    {kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowMore, kRowBack},
-    {kRowHud, kRowHudDist, kRowHudSize, kRowHand, kRowArea, kRowReset, kRowBack},
+constexpr int kMaxPageLines = 8;
+constexpr Row kPages[2][kMaxPageLines] = {
+    {kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowMore, kRowBack, kRowCount},
+    {kRowHud, kRowHudDist, kRowHudSize, kRowHand, kRowArea, kRowSame, kRowReset, kRowBack},
 };
+constexpr int kPageCount[2] = {7, 8};
+#define kPageLines (kPageCount[g_page])
 constexpr int kMoreLine = 5;  // kRowMore on the first page
 // Drawn by the mod (View held): one list.
 constexpr Row kList[] = {kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowHud, kRowHudDist,
