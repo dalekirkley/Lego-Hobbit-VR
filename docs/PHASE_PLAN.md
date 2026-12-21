@@ -9,8 +9,8 @@ Mode: agentic | Gate: hard | Stage 2 of 10 built; PLAYTEST-2 (first headset test
 ⬜ Not started   Controllers · comfort (view-edge fade, recentre button, Return To Play Area) · HUD panel · cutscene screen · VR Options · installer
 ❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
-🐞 Open bugs   BUG-004 (sev-3, known limit): HUD, menus over the 3D scene and cutscene cuts are not handled yet (later stages)
-▶ Next   You: run PLAYTEST-2 (~20 min, headset). Me: wait for your results.
+🐞 Open bugs   BUG-005 (sev-1, fixed, needs your check): gamepad ignored, game window hidden · BUG-004 (sev-3, known limit): HUD, menus over the 3D scene and cutscene cuts later · BUG-006 (sev-4, watch)
+▶ Next   You: run PLAYTEST-2 again from item 1 (~20 min, headset). Me: wait for your results.
 
 ---
 
