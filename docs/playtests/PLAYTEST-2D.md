@@ -16,3 +16,6 @@
 | 6 | Quit through Pause → Quit Game. | No crash. | |
 
 When you're done, reply "PLAYTEST-2D done", with your answers to items 3, 4 and 5.
+
+## Results
+2026-12-21, 12:56-12:57: "the dual screen thing is back, and it's worse, so I force quit the game". SteamVR was already running at launch, and Steam copied every 6608x3720 frame (supersampling 1.5, set by you in VR Options during PLAYTEST-2C) → BUG-010 reopened. Items 3-6 not reached; BUG-012 still untested.

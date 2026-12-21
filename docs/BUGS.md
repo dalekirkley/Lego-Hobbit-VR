@@ -83,7 +83,8 @@ Hypothesis: Steam streamed the game to the Steam Frame as a flat game and copied
 Check: start the game from Steam on the PC, then put the headset on (PLAYTEST-2C). If the frame rate is back and the curved screen is gone, the mod fix is to stop Steam from grabbing the frames whatever way the game is started.
 
 ### BUG-010: a second, curved screen shows the game the whole time
-Status: workaround confirmed (PLAYTEST-2C: start the game from Steam on the PC → no curved screen, frame rate back at 72-180); open for a fix that doesn't depend on how the game is started | Severity: 3 | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
+Status: reopened (PLAYTEST-2D: back, worse; game force-quit) | Severity: 1
+Update 2026-12-21 13:00: the PC-start workaround was a coincidence. What actually matters is whether SteamVR is already running when the game starts. In PLAYTEST-2B (SteamVR since 11:49:01, game 11:49:12) and PLAYTEST-2D (SteamVR 12:56:24, game 12:56:51), Steam's headset link asked to "ShowGame" and Steam copied every frame: 4408x2480 then 6608x3720 at supersampling 1.5. In PLAYTEST-2C, SteamVR started together with the game (12:16:27) and nothing was copied. This matches Steam's per-game option "Use Desktop Game Theatre while SteamVR is active". Fix: you untick it in the game's Steam Properties (your account setting, so you change it, not Claude). | Stage: 2 | Reported: PLAYTEST-2B, 2026-12-21
 What: next to the 3D view, a curved flat screen shows the same game picture throughout, including during play.
 Hypothesis: same cause as BUG-009. This is Steam's own screen for a flat game streamed to the Steam Frame, not something the mod draws: the mod sends only flat panels, never a curved one.
 
