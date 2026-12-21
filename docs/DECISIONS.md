@@ -133,3 +133,9 @@ Tried: (1) supersampling 1.0 (you rejected: not the GPU); (2) frame-stamp read n
 What (3) changed (13:53-13:57 run, sharpness 1.5): the game now delivers every pair on time - 0 missed headset frames in every 10 s (before: 4-7), lock waits 4-8 ms per 10 s (before: 150-280). The headset program still re-shows an old picture for 0-6 of 300 headset frames, 11-17 in some stretches, and SteamVR runs at 70.6-72.0 instead of 72. Those come from waits inside the graphics driver and SteamVR (Flush and xrEndFrame block for 8-33 ms), not from the game.
 Unknown: whether what you see is (a) the headset side - visible when only your head moves - or (b) the game's camera moving unevenly as it follows the character (the log shows the game camera's movement step varying up to 60x its average while walking), which only shows when the character moves. The two need different fixes.
 Asked: stand the character still and only move your head.
+
+### D-021 — Judder (BUG-013/015): second stall, ask for a capture
+Date: 2026-12-21  Stage: 2
+Tried since D-020: buffer copies (lock waits 150-280 ms -> 4 ms), headset-timed game clock, rounding fix, eyes-same-moment (no difference), smooth cutscene sound clock (game motion even: 205-234 -> 14-25 uneven of 300). You see no change from any of them.
+Evidence now: game side is even; headset program delivers fresh pictures at ~72/s with 0 reuses most of the time, but has single frames where it blocks 20-45 ms in its GPU flush (a few per 5 s). SteamVR's streaming log shows 2,641 of 18,010 frames with no new picture for 15:39 (earlier today 29-224). You say it isn't the wireless link.
+Next: stop guessing. Ask for a SteamVR screenshot (taken in the headset) of fpsVR's frame-time graph during a cutscene, so I see exactly the spikes you see.
