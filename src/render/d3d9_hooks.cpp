@@ -245,9 +245,16 @@ void ApplyOverrides(D3DPRESENT_PARAMETERS* pp) {
             if (!pp->Windowed) g_madeWindowed = true;
             pp->Windowed = TRUE;
             pp->FullScreen_RefreshRateInHz = 0;
-            if (pp->BackBufferWidth != vw || pp->BackBufferHeight != vh)
-                LOG_W("VR: the game asked for %ux%u, the headset size is %ux%u - using the game's", pp->BackBufferWidth,
+            // BUG-008: the game asks for another size when its window changes or
+            // when it quits; changing size under the shared eye pictures made it
+            // crash. In VR the picture stays the headset's size (a same-size
+            // Reset is then skipped on the D3D9Ex device).
+            if (pp->BackBufferWidth != vw || pp->BackBufferHeight != vh) {
+                LOG_I("VR: the game asked for %ux%u - keeping the headset size %ux%u", pp->BackBufferWidth,
                       pp->BackBufferHeight, vw, vh);
+                pp->BackBufferWidth = vw;
+                pp->BackBufferHeight = vh;
+            }
             return;
         }
         if (cfg->GetBool("render.force_windowed") && !pp->Windowed) {
