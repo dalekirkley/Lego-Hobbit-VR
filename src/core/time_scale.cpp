@@ -209,7 +209,7 @@ void FrameBoundary(bool even) {
         }
         g_hidden += now - target;
         g_frameStart = target;
-        g_cap = byDisplay ? target + static_cast<int64_t>(g_dispMinNext / 1e9 * g_applied * g_freq)
+        g_cap = byDisplay ? target + static_cast<int64_t>(g_dispMinNext / 1e9 * 0.95 * g_applied * g_freq)
                           : target + static_cast<int64_t>((g_stepSec + catchUp) * g_applied * g_freq);
     } else {
         g_lastDispNs = 0;
