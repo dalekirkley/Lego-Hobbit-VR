@@ -38,6 +38,8 @@ bool g_inject = false;  // dev.input_inject: test scripts + pad 0 always connect
 bool g_vrPads = false;  // input.vr_controllers with VR on: the controllers feed pad 0
 std::atomic<bool> g_vrSeen{false};
 std::atomic<uint16_t> g_buttons{0};  // what the game last saw on pad 0
+std::atomic<DWORD> g_lastPollTick{0};  // last time anyone (the game or PollIfIdle) read pad 0
+void* g_getStateTarget = nullptr;       // XInputGetState (hooked: calling it runs HookGetState)
 XINPUT_GAMEPAD g_lastPad{};
 
 std::mutex g_mu;
@@ -210,6 +212,7 @@ void LogInput(const XINPUT_GAMEPAD& pad) {
 // shares them with the mod every headset frame (Harry Potter's D-012).
 DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     ++g_polls;
+    if (user == 0) g_lastPollTick = GetTickCount();
     DWORD r = g_realGetState(user, state);
     if (user != 0 || !state) return r;
     const bool realOk = r == ERROR_SUCCESS;
@@ -331,6 +334,7 @@ bool Install() {
     MH_STATUS s = gs ? MH_CreateHook(gs, reinterpret_cast<void*>(&HookGetState), reinterpret_cast<void**>(&g_realGetState))
                      : MH_ERROR_FUNCTION_NOT_FOUND;
     if (s == MH_OK) s = MH_EnableHook(gs);
+    if (s == MH_OK) g_getStateTarget = gs;
     if (s != MH_OK) {
         LOG_E("xinput_hook: XInputGetState hook failed: %s", MH_StatusToString(s));
         return false;
@@ -349,6 +353,17 @@ bool Install() {
 
 bool Installed() { return g_installed; }
 uint16_t Buttons() { return g_buttons.load(); }
+
+// From Harry Potter: during story cutscenes the game stops reading the
+// controller, so fast-forward reads it itself (through the hook, so the VR
+// controllers count too).
+bool PollIfIdle() {
+    if (!g_installed || !g_getStateTarget) return false;
+    if (GetTickCount() - g_lastPollTick.load() < 100) return false;
+    XINPUT_STATE s{};
+    reinterpret_cast<DWORD(WINAPI*)(DWORD, XINPUT_STATE*)>(g_getStateTarget)(0, &s);
+    return true;
+}
 
 bool Run(const std::string& script, std::string& error) {
     std::vector<press::Step> steps;

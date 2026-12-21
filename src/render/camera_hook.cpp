@@ -327,7 +327,15 @@ bool Letterboxed() {
     unsigned x = 0, y = 0, w = 0, h = 0;
     return viewports::Picture(x, y, w, h) && y > 0;
 }
-bool InCutscene() { return Letterboxed(); }
+// The Hobbit draws its cutscene bars itself (every viewport stays full size in
+// VR, measured 2026-12-20), and the lens keeps 16:9, so the letterbox check
+// alone misses them. Measured: story cutscene = no character camera target and
+// 22 camera records (main menu 27, logos 15, intro 17, pause 19 with a target,
+// play 24-28 with a target). Assumed for later cutscenes: 20-26 records.
+bool InCutscene() {
+    const unsigned r = g_stableRecords.load();
+    return Letterboxed() || (FrontEnd() && r >= 20 && r <= 26);
+}
 bool InLevelCutscene() { return false; }  // Harry Potter's in-level events: covered by the letterbox here
 bool InCauldron() { return false; }       // Harry Potter's loading screen only
 bool InIntro() {
@@ -491,6 +499,14 @@ void NoteMotion() {
 void OnPresent() {
     if (!g_installed) return;
     ++g_presentNo;
+    {  // the game's own lens for its main camera, whenever its shape changes (cutscene detection)
+        static float lastHw = -1.0f, lastFov = -1.0f;
+        float f = 0.0f, hw = 0.0f;
+        if (GameLens(f, hw) && (std::fabs(hw - lastHw) > 0.01f || std::fabs(f - lastFov) > 0.05f)) {
+            LOG_I("camera_hook: game lens fov %.3f h/w %.3f (%u camera records)", f, hw, g_stableRecords.load());
+            lastHw = hw, lastFov = f;
+        }
+    }
     const auto cfg = live_config::Get();
     const float raise = static_cast<float>(cfg->GetFloat("camera.debug_raise"));
     if (raise != g_raise) LOG_I("camera: debug_raise %.2f -> %.2f", g_raise, raise);

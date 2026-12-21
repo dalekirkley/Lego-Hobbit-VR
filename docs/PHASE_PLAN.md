@@ -64,7 +64,7 @@ Gate: PLAYTEST-2, the first headset test. Nausea warning first.
 Every Harry Potter part The Hobbit lacks, in this order. "Re-find" means it uses Harry Potter's memory addresses, which must be found again in The Hobbit (read from the running game, as for the lens).
 - [x] Controllers as a gamepad, recentre, hand swap, input log (BUG-007)
 - [x] (built 2026-12-20, fake-headset checked; headset test pending) Views: table-top + game-camera view, view box fade, free camera, Return To Play Area (`tabletop`, `view_align`, `vignette`, `osd`): replaces Stage 2's slimmer `stereo_view`; 1 address to re-find
-- [ ] Cutscenes on a flat screen, cutscene fast-forward (`cutscene_ff`)
+- [x] (built 2026-12-20, fake-headset checked; headset test pending) Cutscenes on a flat screen, cutscene fast-forward (`cutscene_ff`)
 - [ ] HUD panel (`hud_panel`): 5 addresses to re-find
 - [ ] VR Options in the game's pause menu (`vr_options`) and the game's own font (`game_font`): 9 addresses to re-find
 - [ ] Shader stutter fix (`shader_pairs`, `shader_rules`), loading cap (`load_cap`, 3 addresses), effects survey and stutter probes (`recon`, `ctab`, `target_ring`, `motion_blur`, `watch`, `sleep_watch`, `hitch_probe`, `ex_survey`)

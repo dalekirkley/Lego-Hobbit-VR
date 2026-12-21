@@ -337,7 +337,7 @@
       "type": "bool",
       "default": true,
       "section": "Cutscenes",
-      "label": "Hold A to fast-forward cutscenes",
+      "label": "Hold a button to fast-forward cutscenes (needs game restart)",
       "stage": 2
     },
     "ui.vr_options": {
@@ -706,6 +706,38 @@
       "default": false,
       "section": "Rendering",
       "label": "Upload eye pictures on a helper thread (experimental, measured no gain on classic D3D9; needs game restart)",
+      "stage": 2
+    },
+    "cutscene.fast_forward_button": {
+      "type": "enum",
+      "default": "a",
+      "values": [
+        "a",
+        "b",
+        "x",
+        "y",
+        "back",
+        "lb",
+        "rb"
+      ],
+      "section": "Cutscenes",
+      "label": "Fast-forward button (hold during a cutscene)",
+      "stage": 2
+    },
+    "cutscene.fast_forward_speed": {
+      "type": "float",
+      "default": 4.0,
+      "min": 1.5,
+      "max": 8.0,
+      "section": "Cutscenes",
+      "label": "Fast-forward speed (times normal)",
+      "stage": 2
+    },
+    "cutscene.fast_forward_story_only": {
+      "type": "bool",
+      "default": true,
+      "section": "Cutscenes",
+      "label": "Fast-forward only in story cutscenes (not the opening intro, menus or loading screens)",
       "stage": 2
     }
   }

@@ -30,6 +30,7 @@
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
 #include "render/ex_pools.h"
+#include "input/cutscene_ff.h"
 #include "render/osd.h"
 #include "render/tabletop.h"
 #include "render/vignette.h"
@@ -359,6 +360,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhobvr::camera_hook::OnPresent();
     WatchFront();
     lhobvr::tabletop::OnPresent();       // after the bridge: the camera for the next frame's eye (Harry Potter's views)
+    lhobvr::cutscene_ff::OnPresent();  // hold to fast-forward (Harry Potter); sets the speed for the clock below
     lhobvr::time_scale::OnPresent();
     {   // the eye a frame is drawn for is set here, on the Present thread; the
         // cameras must be built on the same thread (render thread off), or a

@@ -79,3 +79,11 @@ Chose: Harry Potter's views (`tabletop`, `view_align`, `vignette`, `osd`) replac
 Why: camera-record counts alone overlap between the main menu (27) and play (24-28), so Harry Potter's count-based rules would not work unchanged.
 Checked (fake headset): main menu and save screens stay flat; loading Erebor gives "the player has control" and 3D at 144 fps; pause goes flat and back; table view switches live.
 Also: 9 settings Harry Potter's copied code reads (cutscene 3D distances, headset copy workers, debug switches) were missing and are added with Harry Potter's defaults; settings marked for a later stage that the code reads now count as current, because a later-stage setting is not loaded and read as 0 (this made `table.world_scale` 0 and the eye camera infinite on the first run).
+
+### D-015: Story cutscenes are found by "no character camera + 20-26 camera records"
+Date: 2026-12-20  Stage: 2 (Harry Potter port, cutscenes)
+Found: The Hobbit draws its cutscene black bars itself. In VR every viewport stays full size (4408x2480) and the game's lens stays 16:9, so neither a viewport check nor the lens can see a cutscene (the letterbox check in D-014 never fired in the opening cutscene).
+Chose: cutscene = the game builds no character camera target and has 20-26 camera records. Measured: opening story cutscene 22 records, no target; main menu 27; logos 15; intro flyover 17; pause 19 with a target; play 24-28 with a target. The letterbox check stays as a second way in.
+Assumed: later cutscenes (inside levels) look the same; the headset test or the next fake-headset runs must confirm.
+Checked (fake headset, new game without saving): the opening cutscene was detected and shown in the cutscene view; holding A gave "fast-forward ON" for exactly the 6 s held; game frames stretched to ~60 ms (4x); the cutscene took 64 s against 83 s without fast-forward (6 s x 3 saved = 18 s); play started normally after it.
+Ported: `cutscene_ff` (flag cutscene.fast_forward_hold) and Harry Potter's settings cutscene.fast_forward_button / _speed / _story_only; xinput_hook::PollIfIdle (the game stops reading the controller during cutscenes).
