@@ -42,3 +42,13 @@ Every test run compares the real saves before and after.
 ### D-007: The flat game keeps its own vsync
 Date: 2026-12-20  Stage: 0
 `render.no_vsync` is off by default, so a player sees no change in Stage 0. Stage 2 will need it on in VR.
+
+### D-008: Camera hook: change only real camera records
+Date: 2026-12-20  Stage: 1
+Found: the game calls its camera function about 96 times a frame, but 46 of those calls only turn lights and effects around.
+Chose: the hook changes a result only when the call comes from the place that builds camera records (exe+0x1AA918), and never for HUD cameras. Harry Potter did not need this.
+Safety: the mod checks at start that this place still calls the camera function, and does not hook otherwise.
+
+### D-009: The thread setting moves to Stage 2
+Date: 2026-12-20  Stage: 1
+`render.render_thread` was planned for Stage 1, but nothing needs it yet: the camera can be found with the game's own setting. It returns in Stage 2, where the two eyes depend on it, so the settings file never shows a setting that does nothing.

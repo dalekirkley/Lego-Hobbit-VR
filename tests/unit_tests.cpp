@@ -1,5 +1,6 @@
 // Unit checks for pure logic: config parsing/validation and hashing.
 // Run: build\bin\Release\unit_tests.exe  (exit code 0 = all passed)
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -10,6 +11,8 @@
 #include "core/fake_cloud.h"
 #include "core/version_check.h"
 #include "input/press_script.h"
+#include "core/project.h"
+#include "render/camera_hook.h"
 #include "schema_gen.h"
 
 static int g_failed = 0, g_passed = 0;
@@ -109,6 +112,25 @@ int main() {
         CHECK(press::ButtonsAt(s, press::TotalMs(s)) == 0);
         CHECK(!press::Parse("jump", s, err));
         CHECK(!press::Parse("wait", s, err));
+    }
+    // HUD camera rule (camera hook): unrotated and near the origin = HUD
+    {
+        float hud[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.5f, -1.0f, 1.0f, 1};
+        float far[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 30, 5, -12, 1};
+        float turned[16] = {0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0.5f, 0, 0, 1};
+        CHECK(camera_hook::IsHudCamera(hud));
+        CHECK(!camera_hook::IsHudCamera(far));
+        CHECK(!camera_hook::IsHudCamera(turned));
+    }
+    // Projection into the picture (point marker, table view)
+    {
+        const float cam[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};  // at origin, looking +Z
+        const float ahead[3] = {0, 0, 5}, right[3] = {5, 0, 5}, behind[3] = {0, 0, -1};
+        float x = 9, y = 9;
+        CHECK(project::ToPicture(cam, 1.5707964f, 0.5625f, ahead, x, y) && std::fabs(x) < 1e-5f && std::fabs(y) < 1e-5f);
+        // 45 degrees right with a 90-degree vertical view at 16:9: x = 1 / (1/0.5625) = 0.5625
+        CHECK(project::ToPicture(cam, 1.5707964f, 0.5625f, right, x, y) && std::fabs(x - 0.5625f) < 1e-4f);
+        CHECK(!project::ToPicture(cam, 1.5707964f, 0.5625f, behind, x, y));
     }
     // SHA-256 known-answer test ("abc")
     CHECK(Sha256Bytes("abc", 3) == "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD");

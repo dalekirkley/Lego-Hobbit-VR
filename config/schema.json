@@ -1,6 +1,6 @@
 {
   "$comment": "Every tunable and feature flag. 'stage' is the stage that builds it; tools/gen_schema.py only hands the mod settings up to 'built_through_stage', so lhobvr.ini never shows a setting that does nothing. Never add a setting in code without adding it here.",
-  "built_through_stage": 0,
+  "built_through_stage": 1,
   "settings": {
     "features.vr_enabled": {
       "type": "bool",
@@ -87,7 +87,7 @@
       ],
       "section": "Rendering",
       "label": "Game's separate drawing thread: leave as the game sets it, or off",
-      "stage": 1
+      "stage": 2
     },
     "features.camera_hook": {
       "type": "bool",

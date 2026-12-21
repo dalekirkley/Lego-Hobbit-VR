@@ -62,8 +62,10 @@ add_library(lhobvr_d3d9 SHARED
   src/diagnostics/crash_log.cpp
   src/diagnostics/frame_grab.cpp
   src/diagnostics/frame_stats.cpp
+  src/diagnostics/mem_scan.cpp
   src/input/xinput_hook.cpp
-  src/render/d3d9_hooks.cpp)
+  src/render/d3d9_hooks.cpp
+  src/render/camera_hook.cpp)
 target_link_libraries(lhobvr_d3d9 PRIVATE lhobvr_core minhook)
 set_target_properties(lhobvr_d3d9 PROPERTIES OUTPUT_NAME d3d9 PREFIX "")
 # Safe exception handlers are incompatible with naked asm stubs only if they

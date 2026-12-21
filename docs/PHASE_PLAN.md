@@ -1,16 +1,16 @@
 # Phase plan
 
 ## Status: LEGO The Hobbit VR, 2026-12-20
-Mode: agentic | Gate: hard | Stage 0 passed; Stage 1 (camera) next, not started
+Mode: agentic | Gate: hard | Stage 1 of 10, built, waiting for PLAYTEST-1
 
 ✅ Done   Game checked · reuse map · backups · Stage 0: mod loads in the game, marker, safe mode, uninstall, speed measured (PLAYTEST-0 passed)
-🔧 Built, not yet tested by you   Nothing
-🚧 In progress   Nothing: Stage 1 waits for your go-ahead
-⬜ Not started   Camera · 3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
+🔧 Built, not yet tested by you   Stage 1: the mod holds the game camera (tested by Claude: lift and put back); finds the active character → PLAYTEST-1
+🚧 In progress   Nothing: waiting for your test
+⬜ Not started   3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
 ❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
-❓ Need from you   Q-002 GitHub repo link (needed only for uploading) · Q-003 Steam update setting
+❓ Need from you   Q-002 GitHub repo link (only needed for uploading) · Q-003 Steam update setting (item 1 of PLAYTEST-1)
 🐞 Open bugs   None (BUG-001 verified by you)
-▶ Next   You: say "Start Stage 1". Me: Stage 1, the tabletop camera.
+▶ Next   You: PLAYTEST-1 (about 15 minutes, no headset). Me: wait for the result.
 
 ---
 
@@ -32,10 +32,17 @@ Answers: the game runs with the render thread off, at about the same speed. No h
 Gate: PLAYTEST-0, flat, no headset.
 
 ### Stage 1: own the camera
-- [ ] Find the function that turns the game camera into a view; move the camera visibly
-- [ ] Tell the main camera from HUD, portrait, reflection and second-player cameras
-- [ ] Find the active character's position (for the table view)
-- [ ] List every camera take-over met on the way
+#### Stage 1 brief
+Goal: the mod can change the game's view, and knows where the active character is.
+Hypotheses: H1 the Harry Potter function that turns a camera into a view exists here too (same engine). H2 the character's position is held at a fixed place in the game's data, as in Harry Potter.
+Plan: byte search for H1 → hook → lift the camera in a test and look at pictures → list the frame's cameras → memory search around the character → draw a marker at the found point.
+Verify: pictures taken by Claude; PLAYTEST-1 (the game plays the same, flat).
+Result: H1 true (exe+0x112170), but the function also turns lights around, so only camera records are changed (D-008). H2 true (exe+0x10C2310).
+
+- [x] Find the function that turns the game camera into a view; move the camera visibly (`camera.debug_raise`, pictures, 2026-12-20)
+- [x] Tell the main camera from HUD cameras and non-camera calls (call site + HUD rule). Second-player cameras: not met yet (split screen is later)
+- [x] Find the active character's position (exe+0x10C2310; follows a character switch)
+- [x] List every camera take-over met on the way: logos, menus and loading build few or no camera records; gameplay. Cutscenes, split screen, mounts and the hub not reached by Claude's test runs (PLAYTEST-1 item 3 covers a cutscene)
 Gate: PLAYTEST-1, flat.
 
 ### Stage 2: 3D picture in the headset

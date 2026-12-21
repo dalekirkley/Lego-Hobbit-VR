@@ -60,7 +60,7 @@ Same 45-second walk in Dale from the copy of slot 1, 3840x2160 window, vsync off
 - The processor is the limit, not the graphics card, so a smaller picture would help little.
 - Limits: one outdoor place, no big fight, and none of the cost of sending pictures to the headset. Measure again in Stage 2.
 - Free address space in the world: about 2,700 MB (32-bit program).
-- On a 16:9 screen the game draws a wide picture with black bars (1280x540 of 1280x720), in gameplay too. Stage 2 needs the full height.
+- On a 16:9 screen the game draws a wide picture with black bars (1280x540 of 1280x720), in gameplay too: a 16:9 view squashed into a 2.37:1 strip (see Hook points). Stage 2 needs the full height.
 - **The game stops drawing when another window is in front.**
 
 ## Places the camera may be taken over
@@ -72,4 +72,15 @@ From class names in the program (read) and general knowledge of the game (assume
 - Open-world Middle-earth hub, mounts, barrel ride, smithing (assumed).
 
 ## Hook points
-None yet. Each is added with how it was found, and marked confirmed only once the game visibly reacts.
+Each is added with how it was found, and marked confirmed only once the game visibly reacts. Addresses are offsets from the exe's base (it moves every run). Build 475949.
+
+| What | Where | How found | Status |
+|---|---|---|---|
+| `BuildView(float outView[16], const float camWorld[16])`, cdecl: turns a world matrix (rows right, up, forward, position; Y is up) into a view matrix | exe+0x112170. Same 16 opening bytes as Harry Potter's BuildView, so the engine is the same. Hooked with MinHook after checking those bytes | Byte search for Harry Potter's function, 2026-12-20 | **confirmed** 2026-12-20: `camera.debug_raise` 3 and 0.6 lifted the gameplay view in Lake-town pictures; 0 put it back exactly. The game did not fight it |
+| Camera records are built only from the call that returns to exe+0x1AA918 (`out` = record + 0x40). About 96 BuildView calls a frame in gameplay; 46 of them come from exe+0x182DF0, in place, at points scattered around the level (lights or effects: never change these). Others: exe+0x8235F5/0x823606 (main camera with axes swapped), exe+0x2ADE5C and exe+0x2A8EA8 (upright matrices near the character) | camdump, gameplay, 2026-12-20 | The mod checks at start that exe+0x1AA913 is a call to BuildView | confirmed by the lift test (only these calls are lifted) |
+| HUD cameras: unrotated world matrix within 2 units of the origin (2 a frame in gameplay), as in Harry Potter | camdump | rule reused | assumed for menus and cutscenes |
+| Camera record layout: +0x00 world, +0x40 view, +0x80/+0xC0 view x projection, +0x100/+0x140 projection. Gameplay projection: x scale 1.429, y scale 2.540 (vertical view 0.75 rad, height/width 0.5625), near 0.1 | Record dump, 2026-12-20 | read | **confirmed**: the point marker drawn with this lens lands on the character |
+| The game's picture strip: viewport 3840x1620 at y=270 on 3840x2160 (set 14 times a frame). The 16:9 projection is drawn into this 2.37:1 strip, so the picture is squashed to 75% height; -1..1 maps to the strip | SetViewport log, 2026-12-20 | read | **confirmed** by the point marker (placing it on the full screen put it below the feet) |
+| **Active character's position** (feet): 3 floats at exe+0x10C2310, repeated 17 times at 12-byte steps | memscan around the camera's look-at point, then walking: moved 0.95 with the character | **confirmed** 2026-12-20: a square drawn at that point stayed at Bilbo's feet while he walked, and at Gandalf's after a character switch |
+
+Not checked yet: second player (split screen), cutscenes, mounts and the hub. Logos, menus and loading screens build few or no camera records.

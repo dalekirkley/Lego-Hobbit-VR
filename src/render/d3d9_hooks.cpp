@@ -13,6 +13,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <cstring>
 
 #include "core/config.h"
 #include "core/entry.h"
@@ -21,8 +23,11 @@
 #include "diagnostics/crash_log.h"
 #include "diagnostics/frame_grab.h"
 #include "diagnostics/frame_stats.h"
+#include "diagnostics/mem_scan.h"
 #include "diagnostics/log.h"
 #include "input/xinput_hook.h"
+#include "render/camera_hook.h"
+#include "render/viewports.h"
 
 namespace {
 
@@ -30,12 +35,76 @@ namespace {
 constexpr int kD3D9_CreateDevice = 16;
 constexpr int kDevice_Reset = 16;
 constexpr int kDevice_Present = 17;
+constexpr int kDevice_SetViewport = 47;
 
 using CreateDevice_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD,
                                                    D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 using Reset_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
 using Present_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const RECT*, const RECT*, HWND,
                                               const RGNDATA*);
+
+using SetViewport_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const D3DVIEWPORT9*);
+SetViewport_t g_realSetViewport = nullptr;
+
+// Viewports the game sets in a frame (recon; the game draws a letterboxed
+// picture, so "the picture" is not the whole back buffer). Present thread only
+// reads after the frame; small races only affect a log line.
+struct VpSeen {
+    DWORD x, y, w, h;
+    unsigned count;
+};
+VpSeen g_vp[8];
+unsigned g_vpCount = 0;
+VpSeen g_vpLast[8];
+unsigned g_vpLastCount = 0;
+
+HRESULT STDMETHODCALLTYPE HookSetViewport(IDirect3DDevice9* dev, const D3DVIEWPORT9* vp) {
+    if (vp) {
+        unsigned i = 0;
+        for (; i < g_vpCount; ++i)
+            if (g_vp[i].x == vp->X && g_vp[i].y == vp->Y && g_vp[i].w == vp->Width && g_vp[i].h == vp->Height) break;
+        if (i < g_vpCount)
+            ++g_vp[i].count;
+        else if (g_vpCount < 8)
+            g_vp[g_vpCount++] = {vp->X, vp->Y, vp->Width, vp->Height, 1};
+    }
+    return g_realSetViewport(dev, vp);
+}
+
+DWORD g_bbW = 0, g_bbH = 0;
+SRWLOCK g_picLock = SRWLOCK_INIT;
+unsigned g_picX = 0, g_picY = 0, g_picW = 0, g_picH = 0;
+
+void NoteViewportsAtPresent(bool log) {
+    // The picture area (see render/viewports.h).
+    unsigned best = ~0u;
+    for (unsigned i = 0; i < g_vpCount; ++i)
+        if (g_vp[i].w == g_bbW && g_vp[i].h < g_bbH && g_vp[i].h * 2 > g_bbH &&
+            (best == ~0u || g_vp[i].count > g_vp[best].count))
+            best = i;
+    AcquireSRWLockExclusive(&g_picLock);
+    if (best != ~0u)
+        g_picX = g_vp[best].x, g_picY = g_vp[best].y, g_picW = g_vp[best].w, g_picH = g_vp[best].h;
+    else
+        g_picX = 0, g_picY = 0, g_picW = g_bbW, g_picH = g_bbH;
+    ReleaseSRWLockExclusive(&g_picLock);
+
+    bool changed = g_vpCount != g_vpLastCount;
+    for (unsigned i = 0; !changed && i < g_vpCount; ++i)
+        changed = g_vp[i].x != g_vpLast[i].x || g_vp[i].y != g_vpLast[i].y || g_vp[i].w != g_vpLast[i].w ||
+                  g_vp[i].h != g_vpLast[i].h;
+    if (changed && log) {
+        char line[512];
+        int n = snprintf(line, sizeof(line), "recon: %u viewports this frame:", g_vpCount);
+        for (unsigned i = 0; i < g_vpCount && n < 480; ++i)
+            n += snprintf(line + n, sizeof(line) - n, " [%lu,%lu %lux%lu x%u]", g_vp[i].x, g_vp[i].y, g_vp[i].w, g_vp[i].h,
+                          g_vp[i].count);
+        LOG_I("%s", line);
+    }
+    memcpy(g_vpLast, g_vp, sizeof(g_vp));
+    g_vpLastCount = g_vpCount;
+    g_vpCount = 0;
+}
 
 CreateDevice_t g_realCreateDevice = nullptr;
 Reset_t g_realReset = nullptr;
@@ -111,10 +180,25 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         LOG_I("first frame presented");
     }
     const auto cfg = lhobvr::live_config::Get();
+    {
+        IDirect3DSurface9* bb = nullptr;
+        if (SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb))) {
+            D3DSURFACE_DESC d{};
+            bb->GetDesc(&d);
+            g_bbW = d.Width, g_bbH = d.Height;
+            bb->Release();
+        }
+    }
+    NoteViewportsAtPresent(cfg->GetBool("diagnostics.recon"));
+    if (cfg->GetBool("diagnostics.recon")) {
+        lhobvr::mem_scan::OnPresent();
+        lhobvr::mem_scan::DrawPointMarker(dev);  // shows in frame grabs on purpose
+    }
     lhobvr::frame_grab::OnPresent(dev);  // before the marker: a clean picture of the game
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     lhobvr::frame_grab::OnPresent(dev, true);
     lhobvr::xinput_hook::OnPresent();
+    lhobvr::camera_hook::OnPresent();
 
     if (!g_smokeLogged && GetTickCount() - g_firstFrameTick > 10000) {
         g_smokeLogged = true;
@@ -148,10 +232,13 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
     if (SUCCEEDED(hr) && out && *out && !g_realPresent) {
         bool ok = Hook(VtableSlot(*out, kDevice_Present), reinterpret_cast<void*>(&HookPresent),
                        reinterpret_cast<void**>(&g_realPresent), "IDirect3DDevice9::Present");
+        ok &= Hook(VtableSlot(*out, kDevice_SetViewport), reinterpret_cast<void*>(&HookSetViewport),
+                   reinterpret_cast<void**>(&g_realSetViewport), "IDirect3DDevice9::SetViewport");
         ok &= Hook(VtableSlot(*out, kDevice_Reset), reinterpret_cast<void*>(&HookReset),
                    reinterpret_cast<void**>(&g_realReset), "IDirect3DDevice9::Reset");
         g_deviceHooked = ok ? 1 : 0;
         lhobvr::xinput_hook::Install();
+        lhobvr::camera_hook::Install();
         lhobvr::crash_log::Install();
     }
     return hr;
@@ -187,3 +274,12 @@ extern "C" void __stdcall LhobVr_GetStatus(LhobVrStatus* out) {
     out->markersDrawn = g_markers;
     out->resets = g_resets;
 }
+
+namespace lhobvr::viewports {
+bool Picture(unsigned& x, unsigned& y, unsigned& w, unsigned& h) {
+    AcquireSRWLockShared(&g_picLock);
+    x = g_picX, y = g_picY, w = g_picW, h = g_picH;
+    ReleaseSRWLockShared(&g_picLock);
+    return w != 0 && h != 0;
+}
+}  // namespace lhobvr::viewports

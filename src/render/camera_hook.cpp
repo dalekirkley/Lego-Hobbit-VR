@@ -1,0 +1,310 @@
+﻿#include "render/camera_hook.h"
+
+#include <windows.h>
+
+#include <MinHook.h>
+
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <intrin.h>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+#include "core/config.h"
+#include "core/entry.h"
+#include "diagnostics/log.h"
+
+namespace lhobvr::camera_hook {
+namespace {
+
+// Build 475949. The game loads at a moving address (ASLR), so this is an
+// offset from the exe's base. The code bytes are checked before hooking, so a
+// different build can never be patched.
+constexpr uintptr_t kBuildViewRva = 0x112170;
+constexpr unsigned char kBuildViewSig[] = {0x83, 0xEC, 0x0C, 0x8B, 0x4C, 0x24, 0x14, 0xD9,
+                                           0x41, 0x30, 0x8B, 0x44, 0x24, 0x10, 0xD9, 0xE0};
+
+// BuildView is also used as a general "invert this matrix" (about 46 calls a
+// frame from exe+0x182DF0, in place: lights and effects far from the player).
+// Camera records are built from one place: the call that returns to
+// exe+0x1AA918 (out = record + 0x40). Only those are scene or HUD cameras.
+// Found by camdump in Lake-town gameplay, 2026-12-20.
+constexpr uintptr_t kCameraCallerRva = 0x1AA918;
+constexpr uintptr_t kTargetCallerRva = 0x2A8EA8;  // camera look-at point (recon)
+
+using BuildView_t = void(__cdecl*)(float* outView, const float* cameraWorld);
+BuildView_t g_real = nullptr;
+bool g_installed = false;
+uintptr_t g_base = 0;
+
+// Per-frame counters (BuildView may run on another thread than Present; the
+// counts are for logs only, so small races do not matter).
+std::atomic<unsigned> g_calls{0}, g_callsLast{0};
+std::atomic<unsigned> g_camCount{0}, g_camCountLast{0};
+const float* g_cams[16] = {};
+std::atomic<unsigned> g_raised{0}, g_raisedLast{0};
+std::atomic<unsigned> g_camCalls{0}, g_camCallsLast{0};  // calls that build a camera record
+
+SRWLOCK g_mainLock = SRWLOCK_INIT;
+bool g_haveMainThis = false, g_haveMainLast = false;
+float g_mainThis[16], g_mainLast[16];
+const float* g_mainRecThis = nullptr;
+const float* g_mainRecLast = nullptr;
+bool g_haveTarget = false;
+float g_target[16];
+
+float g_raise = 0.0f;  // camera.debug_raise, read once per frame
+
+void NoteCamera(const float* cam) {
+    const unsigned n = g_camCount.load();
+    for (unsigned i = 0; i < n && i < 16; ++i)
+        if (g_cams[i] == cam) return;
+    if (n < 16) g_cams[n] = cam;
+    g_camCount = n + 1;
+}
+
+// One-frame dump, armed by the trigger file lhobvr_camdump in the game folder:
+// every BuildView call of the next frame (who called, camera, position, axes).
+struct DumpEntry {
+    uintptr_t caller;
+    const float* cam;
+    float* out;
+    float world[16];
+    float lens[8];  // camera record +0x40..+0x5C (if this is a camera record)
+};
+std::atomic<bool> g_dumpArmed{false}, g_dumpActive{false};
+DumpEntry g_dump[64];
+std::atomic<unsigned> g_dumpCount{0};
+
+void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
+    ++g_calls;
+    NoteCamera(cameraWorld);
+    float world[16];
+    memcpy(world, cameraWorld, sizeof(world));
+
+    if (g_dumpActive.load()) {
+        const unsigned i = g_dumpCount.fetch_add(1);
+        if (i < 64) {
+            DumpEntry& e = g_dump[i];
+            e.caller = reinterpret_cast<uintptr_t>(_ReturnAddress());
+            e.cam = cameraWorld;
+            e.out = outView;
+            memcpy(e.world, world, sizeof(world));
+            __try {
+                memcpy(e.lens, cameraWorld + 16, sizeof(e.lens));
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+                memset(e.lens, 0, sizeof(e.lens));
+            }
+        }
+    }
+
+    const bool isCamera = reinterpret_cast<uintptr_t>(_ReturnAddress()) == g_base + kCameraCallerRva;
+    if (!isCamera) {
+        if (reinterpret_cast<uintptr_t>(_ReturnAddress()) == g_base + kTargetCallerRva) {
+            AcquireSRWLockExclusive(&g_mainLock);
+            memcpy(g_target, world, sizeof(world));
+            g_haveTarget = true;
+            ReleaseSRWLockExclusive(&g_mainLock);
+        }
+        g_real(outView, cameraWorld);
+        return;
+    }
+    ++g_camCalls;
+    const bool hud = IsHudCamera(world);
+    if (!hud) {
+        AcquireSRWLockExclusive(&g_mainLock);
+        if (!g_haveMainThis) {
+            memcpy(g_mainThis, world, sizeof(world));
+            g_mainRecThis = cameraWorld;
+            g_haveMainThis = true;
+        }
+        ReleaseSRWLockExclusive(&g_mainLock);
+    }
+
+    if (!hud && g_raise != 0.0f) {
+        // Lift the camera straight up (world +Y) by building the view from a
+        // moved copy; the game's own camera object is left untouched.
+        world[13] += g_raise;
+        ++g_raised;
+        g_real(outView, world);
+        return;
+    }
+    g_real(outView, cameraWorld);
+}
+
+void LogDump() {
+    const unsigned n = g_dumpCount.load() < 64 ? g_dumpCount.load() : 64;
+    LOG_I("camdump: %u BuildView calls in one frame (%u total incl. overflow)", n, g_dumpCount.load());
+    for (unsigned i = 0; i < n; ++i) {
+        const DumpEntry& e = g_dump[i];
+        const float* w = e.world;
+        LOG_I("camdump %2u caller=exe+0x%06X cam=%p out=%p hud=%d pos=(%.3f %.3f %.3f) right=(%.3f %.3f %.3f) "
+              "up=(%.3f %.3f %.3f) fwd=(%.3f %.3f %.3f)",
+              i, static_cast<unsigned>(e.caller - g_base), e.cam, e.out, IsHudCamera(w) ? 1 : 0, w[12], w[13], w[14],
+              w[0], w[1], w[2], w[4], w[5], w[6], w[8], w[9], w[10]);
+        if (e.caller - g_base == kCameraCallerRva)
+            LOG_I("camdump %2u lens +40..+5C: %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f", i, e.lens[0], e.lens[1], e.lens[2],
+                  e.lens[3], e.lens[4], e.lens[5], e.lens[6], e.lens[7]);
+    }
+}
+
+// Separate function: __try cannot sit in one that has C++ objects to unwind.
+void LogRecord(const float* rec) {
+    float f[128];
+    __try {
+        memcpy(f, rec + 0x80 / 4, sizeof(f));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        LOG_I("camrec: not readable");
+        return;
+    }
+    for (int i = 0; i < 128; i += 8)
+        LOG_I("camrec +%03X: %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f", 0x80 + i * 4, f[i], f[i + 1], f[i + 2], f[i + 3],
+              f[i + 4], f[i + 5], f[i + 6], f[i + 7]);
+}
+
+}  // namespace
+
+bool Install() {
+    if (g_installed) return true;
+    const auto cfg = live_config::Get();
+    if (!cfg->GetBool("features.camera_hook")) {
+        LOG_I("camera_hook: off (features.camera_hook = false)");
+        return false;
+    }
+    if (!entry::KnownBuild()) {
+        LOG_I("camera_hook: skipped (unknown game version, already warned about at start)");
+        return false;
+    }
+    g_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    void* target = reinterpret_cast<void*>(g_base + kBuildViewRva);
+    // The camera call site must be a direct call to BuildView (E8 rel32).
+    const unsigned char* site = reinterpret_cast<const unsigned char*>(g_base + kCameraCallerRva - 5);
+    const bool siteOk = site[0] == 0xE8 && reinterpret_cast<uintptr_t>(site + 5) + *reinterpret_cast<const int32_t*>(site + 1) ==
+                                               g_base + kBuildViewRva;
+    if (!siteOk) {
+        LOG_W("camera_hook: camera call site exe+0x%X is not a call to BuildView - not hooked",
+              static_cast<unsigned>(kCameraCallerRva - 5));
+        return false;
+    }
+    if (memcmp(target, kBuildViewSig, sizeof(kBuildViewSig)) != 0) {
+        LOG_W("camera_hook: code bytes at exe+0x%X do not match - not hooked", static_cast<unsigned>(kBuildViewRva));
+        return false;
+    }
+    MH_STATUS st = MH_CreateHook(target, reinterpret_cast<void*>(&HookBuildView), reinterpret_cast<void**>(&g_real));
+    if (st == MH_OK) st = MH_EnableHook(target);
+    if (st != MH_OK) {
+        LOG_W("camera_hook: MinHook failed (%d) - not hooked", static_cast<int>(st));
+        return false;
+    }
+    g_installed = true;
+    LOG_I("camera_hook: BuildView hooked at exe+0x%X (exe base %p)", static_cast<unsigned>(kBuildViewRva),
+          reinterpret_cast<void*>(g_base));
+    return true;
+}
+
+bool Installed() { return g_installed; }
+unsigned CallsLastFrame() { return g_callsLast.load(); }
+unsigned CamerasLastFrame() { return g_camCountLast.load(); }
+
+bool MainCameraWorld(float out[16]) {
+    AcquireSRWLockShared(&g_mainLock);
+    const bool ok = g_haveMainLast;
+    if (ok) memcpy(out, g_mainLast, sizeof(g_mainLast));
+    ReleaseSRWLockShared(&g_mainLock);
+    return ok;
+}
+
+bool MainCameraLens(float& fovV, float& hOverW) {
+    AcquireSRWLockShared(&g_mainLock);
+    const float* rec = g_haveMainLast ? g_mainRecLast : nullptr;
+    ReleaseSRWLockShared(&g_mainLock);
+    if (!rec) return false;
+    // Record layout (build 475949, camdump 2026-12-20): +0x00 world, +0x40 view
+    // (BuildView's out), +0x80/+0xC0 view x projection, +0x100/+0x140 projection
+    // (D3D left-handed: [0] = x scale, [5] = y scale, [11] = 1).
+    float m0 = 0, m5 = 0, m11 = 0;
+    __try {
+        m0 = rec[0x100 / 4 + 0];
+        m5 = rec[0x100 / 4 + 5];
+        m11 = rec[0x100 / 4 + 11];
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    if (!(m0 > 0.05f && m5 > 0.05f && m11 > 0.99f && m11 < 1.01f)) return false;
+    fovV = 2.0f * std::atan(1.0f / m5);
+    hOverW = m0 / m5;
+    return true;
+}
+
+bool TargetWorld(float out[16]) {
+    AcquireSRWLockShared(&g_mainLock);
+    const bool ok = g_haveTarget;
+    if (ok) memcpy(out, g_target, sizeof(g_target));
+    ReleaseSRWLockShared(&g_mainLock);
+    return ok;
+}
+
+void OnPresent() {
+    if (!g_installed) return;
+    const auto cfg = live_config::Get();
+    const float raise = static_cast<float>(cfg->GetFloat("camera.debug_raise"));
+    if (raise != g_raise) LOG_I("camera: debug_raise %.2f -> %.2f", g_raise, raise);
+    g_raise = raise;
+
+    g_callsLast = g_calls.exchange(0);
+    g_camCountLast = g_camCount.exchange(0);
+    g_raisedLast = g_raised.exchange(0);
+    g_camCallsLast = g_camCalls.exchange(0);
+    AcquireSRWLockExclusive(&g_mainLock);
+    g_haveMainLast = g_haveMainThis;
+    if (g_haveMainThis) memcpy(g_mainLast, g_mainThis, sizeof(g_mainThis));
+    g_haveMainThis = false;
+    g_mainRecLast = g_mainRecThis;
+    ReleaseSRWLockExclusive(&g_mainLock);
+
+    // camdump: arm on the trigger file, record one frame, log it at the next Present.
+    if (g_dumpActive.load()) {
+        g_dumpActive = false;
+        LogDump();
+        // Main camera record, +0x80..+0x27C, to find the lens (recon).
+        const float* rec = nullptr;
+        AcquireSRWLockShared(&g_mainLock);
+        rec = g_mainRecLast;
+        ReleaseSRWLockShared(&g_mainLock);
+        if (rec) LogRecord(rec);
+    } else if (g_dumpArmed.load()) {
+        g_dumpArmed = false;
+        g_dumpCount = 0;
+        g_dumpActive = true;
+    } else {
+        static unsigned tick = 0;
+        if (++tick % 30 == 0) {
+            const std::wstring trig = entry::ModDir() + L"\\lhobvr_camdump";
+            if (GetFileAttributesW(trig.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                DeleteFileW(trig.c_str());
+                g_dumpArmed = true;
+            }
+        }
+    }
+
+    // diagnostics.recon: one line whenever the per-frame camera picture changes.
+    if (cfg->GetBool("diagnostics.recon")) {
+        static unsigned lastCalls = ~0u, lastCams = ~0u;
+        const unsigned c = g_callsLast.load(), k = g_camCountLast.load();
+        if (c != lastCalls || k != lastCams) {
+            lastCalls = c;
+            lastCams = k;
+            float m[16];
+            if (MainCameraWorld(m))
+                LOG_I("recon: %u BuildView calls (%u camera records), %u objects, %u raised; main pos=(%.2f %.2f %.2f) "
+                      "fwd=(%.2f %.2f %.2f)",
+                      c, g_camCallsLast.load(), k, g_raisedLast.load(), m[12], m[13], m[14], m[8], m[9], m[10]);
+            else
+                LOG_I("recon: %u BuildView calls, %u cameras, no scene camera", c, k);
+        }
+    }
+}
+
+}  // namespace lhobvr::camera_hook
