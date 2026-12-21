@@ -1,7 +1,7 @@
 # Phase plan
 
 ## Status: LEGO The Hobbit VR, 2026-12-21
-Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) built; one headset test of all of it waiting on you
+Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) built; PLAYTEST-2B (one headset test of all of it) waiting on you
 
 ✅ Done   Game checked · reuse map · backups · Stage 0 (PLAYTEST-0 passed) · Stage 1 (PLAYTEST-1 passed) · controllers work (your check, BUG-007)
 🔧 Built, not yet tested by you   3D picture in the headset · table-top and game-camera views, view-edge fade, free camera, Return To Play Area · cutscenes on a flat screen + fast-forward · HUD panel · VR Options (pause-menu line, or hold View) · loading-screen speed (60 fps cap skipped) · quit crash fix (BUG-008)
@@ -10,7 +10,7 @@ Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) buil
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
 🐞 Open bugs   BUG-005 / BUG-008 (sev-1, fixed, need your check) · BUG-004 (sev-3, known limit) · BUG-006 (sev-4, watch)
-▶ Next   Me: install the mod and write one playtest covering everything built. You: run it (~25 min, headset).
+▶ Next   You: run PLAYTEST-2B (~25 min, headset; mod installed 2026-12-21). Me: wait for your results.
 
 ---
 
