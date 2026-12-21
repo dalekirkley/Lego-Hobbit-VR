@@ -534,6 +534,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         lhobvr::xinput_hook::Install();
         if (VrOn()) lhobvr::hud_panel::Install(*out, g_deviceIsEx, false);  // Harry Potter's HUD panel (hud.panel)
         lhobvr::camera_hook::Install();
+        lhobvr::vr_options::Install();  // "VR Options" line in the pause menu (ui.vr_options)
         lhobvr::time_scale::Install();
         if (VrOn()) lhobvr::xr_bridge::OnDeviceCreated(*out);  // only in the game, not the test programs
         ShowGameWindow(pp && pp->hDeviceWindow ? pp->hDeviceWindow : focus, pp);
