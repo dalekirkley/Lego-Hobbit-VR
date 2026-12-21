@@ -94,7 +94,7 @@ Evidence: lhobvr.log 11:49:27: "VR controllers not reaching the game (SteamVR ha
 Hypothesis: same cause as BUG-009. Steam's flat-game screen held the controllers until the 3D view took over.
 
 ### BUG-012: judder and split-second drops to the flat screen in play
-Status: fix built (table.cutscene_settle_s), not yet tested in the headset | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2C, 2026-12-21
+Status: fix built and installed 2026-12-21 (table.cutscene_settle_s); pretend-headset run: 0 false cutscenes in 2 min; waiting for PLAYTEST-2D | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2C, 2026-12-21
 What: "lots of frame rate judder, and dropping back to flat screen".
 Evidence: lhobvr.log 12:18-12:21: 481 switches cutscene ↔ play; 468 of them lasted under 50 ms (mostly at 35 or 24 camera records, which are gameplay). The headset got only 208-717 of the 720 3D pictures per 10 s; the rest went to the flat screen.
 Cause: the cutscene test (camera_hook::InCutscene: black bars, or no character with 20-26 camera records) flickers in some gameplay. At 35 records only the black-bar test can fire, so some gameplay pass sets a full-width, shorter viewport for a frame.
