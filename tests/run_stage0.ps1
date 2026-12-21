@@ -13,11 +13,11 @@ $script:fails = 0
 
 function Invoke-Scenario {
     param([string]$Name, [AllowNull()][object]$IniText, [switch]$SafeFile, [double]$Seconds = 1.5,
-          [switch]$HotReload, [hashtable]$Expect, [string[]]$LogMust = @(), [string[]]$LogMustNot = @())
+          [switch]$HotReload, [switch]$Immediate, [hashtable]$Expect, [string[]]$LogMust = @(), [string[]]$LogMustNot = @())
     Remove-Item $ini, $log, $safe -ErrorAction SilentlyContinue
     if ($null -ne $IniText) { Set-Content -Path $ini -Value $IniText -Encoding ascii }
     if ($SafeFile) { New-Item -ItemType File $safe | Out-Null }
-    $hargs = @("$Seconds"); if ($HotReload) { $hargs += 'hotreload' }
+    $hargs = @("$Seconds"); if ($HotReload) { $hargs += 'hotreload' }; if ($Immediate) { $hargs += 'immediate' }
     Push-Location $BinDir
     try { $out = & $harness @hargs; $code = $LASTEXITCODE } finally { Pop-Location }
     $line = $out | Where-Object { $_ -like 'RESULT*' } | Select-Object -Last 1
@@ -71,6 +71,15 @@ Invoke-Scenario 'test profile + no vsync + graphics card timers' -Seconds 6 `
     -IniText "$allow`ndev.test_profile = true`nrender.no_vsync = true`ndiagnostics.gpu_time = true" `
     -Expect @{ active = 1; hooked = 1; test_profile = 1 } `
     -LogMust @('test_profile: on', 'speed: .* gpu \d') -LogMustNot @('\[ERROR\]', '\[WARN \]')
+
+Invoke-Scenario 'game asks for vsync off -> kept on (render.flat_vsync default)' -IniText $allow -Immediate `
+    -Expect @{ active = 1; interval = 'one' } -LogMust @('render.flat_vsync: the game asked for vsync off -> kept on')
+
+Invoke-Scenario 'render.flat_vsync = game -> left off' -IniText "$allow`nrender.flat_vsync = game" -Immediate `
+    -Expect @{ active = 1; interval = 'immediate' } -LogMustNot @('render.flat_vsync: the game asked')
+
+Invoke-Scenario 'render.no_vsync wins over render.flat_vsync' -IniText "$allow`nrender.no_vsync = true" `
+    -Expect @{ active = 1; interval = 'immediate' } -LogMust @('render.no_vsync: interval 0x1 -> immediate')
 
 Remove-Item $ini, $log, $safe, (Join-Path $BinDir 'lhobvr-test-profile') -Recurse -ErrorAction SilentlyContinue
 if ($script:fails) { Write-Output "STAGE 0 SUITE: $script:fails FAILED"; exit 1 } else { Write-Output 'STAGE 0 SUITE: ALL GREEN'; exit 0 }

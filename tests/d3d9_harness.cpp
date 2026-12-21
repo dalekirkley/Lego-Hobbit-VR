@@ -40,7 +40,11 @@ static DWORD ReadPixel(IDirect3DDevice9* dev, int x, int y) {
 
 int wmain(int argc, wchar_t** argv) {
     const double seconds = argc > 1 ? _wtof(argv[1]) : 2.0;
-    const bool hotReload = argc > 2 && wcscmp(argv[2], L"hotreload") == 0;
+    bool hotReload = false, immediate = false;  // "immediate": ask for vsync off, as the game does
+    for (int i = 2; i < argc; ++i) {
+        if (wcscmp(argv[i], L"hotreload") == 0) hotReload = true;
+        if (wcscmp(argv[i], L"immediate") == 0) immediate = true;
+    }
 
     WNDCLASSW wc{};
     wc.lpfnWndProc = DefWindowProcW;
@@ -60,7 +64,7 @@ int wmain(int argc, wchar_t** argv) {
     pp.BackBufferWidth = 320;
     pp.BackBufferHeight = 240;
     pp.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-    pp.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+    pp.PresentationInterval = immediate ? D3DPRESENT_INTERVAL_IMMEDIATE : D3DPRESENT_INTERVAL_ONE;
     IDirect3DDevice9* dev = nullptr;
     HRESULT hr = d3d->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, wnd,
                                    D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev);
@@ -118,6 +122,8 @@ int wmain(int argc, wchar_t** argv) {
                 getStatus ? 1 : 0, st.active, st.deviceHooked, st.framesPresented, st.markersDrawn,
                 IsMarkerColor(markerPixel) ? 1 : 0, markerPixel, outsidePixel, perf);
     std::printf(" viewport_kept=%d", viewportKept ? 1 : 0);
+    std::printf(" interval=%s", pp.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? "immediate"
+                                : pp.PresentationInterval == D3DPRESENT_INTERVAL_ONE    ? "one" : "other");
     std::printf(" test_profile=%d", strstr(profile, "lhobvr-test-profile") ? 1 : 0);
     if (hotReload) std::printf(" hot_off_pixel=%d", IsMarkerColor(hotOffPixel) ? 1 : 0);
     std::printf("\n");

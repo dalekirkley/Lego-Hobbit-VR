@@ -49,6 +49,10 @@ Found: the game calls its camera function about 96 times a frame, but 46 of thos
 Chose: the hook changes a result only when the call comes from the place that builds camera records (exe+0x1AA918), and never for HUD cameras. Harry Potter did not need this.
 Safety: the mod checks at start that this place still calls the camera function, and does not hook otherwise.
 
+### D-010: Keep vsync on in flat play (BUG-003)
+Date: 2026-12-20  Stage: 1
+The game starts with vsync off even when its setting says on. `render.flat_vsync = on` (default) keeps vsync on, so the flat screen shows one picture per refresh. VR will set its own pace through `render.no_vsync` in Stage 2.
+
 ### D-009: The thread setting moves to Stage 2
 Date: 2026-12-20  Stage: 1
 `render.render_thread` was planned for Stage 1, but nothing needs it yet: the camera can be found with the game's own setting. It returns in Stage 2, where the two eyes depend on it, so the settings file never shows a setting that does nothing.

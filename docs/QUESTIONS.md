@@ -8,7 +8,7 @@ Mod the normal version of the game and reuse the Harry Potter mod's parts (D-001
 ### Q-002: What is the GitHub repo link? (must be answered before the first push)
 This folder had no link to a GitHub repo. Work continues locally without it.
 
-### Q-003: Set Steam to update The Hobbit only when you launch it?
+### Q-003: Set Steam to update The Hobbit only when you launch it? **Answered 2026-12-20: yes, set in PLAYTEST-1.**
 Why: a surprise update could break the mod. Steam > LEGO The Hobbit > Properties > Updates. Recommended: yes, before Stage 1.
 
 ### Q-004: Are first-person, physics hands and body tracking out for this game too?

@@ -23,4 +23,5 @@ When you're done, say "PLAYTEST-1 done" plus anything that looked wrong.
 **If the game won't start or looks wrong:** tell me. To switch the mod off yourself, put an empty text file named `lhobvr_safe_mode.txt` in the game folder.
 
 ## Results
-Waiting for the user.
+**2026-12-20 (17:37-17:42):** passed. The user: everything worked, but the motion was a little uneven ("frame pacing a little off"). BUG-003.
+The log: ACTIVE, no warnings or errors. The game started with vsync off and drew about 72 pictures a second on the 60 Hz screen. At 17:40 the game turned vsync on (a steady 60), and at 17:41:50 off again. The Stage 0 logs show the same start, so Stage 1 did not cause it. Q-003 (Steam updates) set by the user in item 1.

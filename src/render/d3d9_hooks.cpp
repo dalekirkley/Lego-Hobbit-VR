@@ -140,11 +140,23 @@ void LogPresentParams(const char* what, const D3DPRESENT_PARAMETERS* pp) {
 
 // render.no_vsync: the headset sets the pace in VR, and speed can only be
 // measured when the monitor does not hold the game back.
+// render.flat_vsync (BUG-003): the game creates its device with vsync off even
+// when its own setting says on, and switches it on and off later. Off, it draws
+// about 72 pictures a second on a 60 Hz screen: uneven motion. "on" keeps one
+// picture per screen refresh. render.no_vsync wins (speed tests, VR).
 void ApplyOverrides(D3DPRESENT_PARAMETERS* pp) {
-    if (!pp || !lhobvr::live_config::Get()->GetBool("render.no_vsync")) return;
-    if (pp->PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE) return;
-    LOG_I("render.no_vsync: interval 0x%X -> immediate", pp->PresentationInterval);
-    pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    if (!pp) return;
+    const auto cfg = lhobvr::live_config::Get();
+    if (cfg->GetBool("render.no_vsync")) {
+        if (pp->PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE) return;
+        LOG_I("render.no_vsync: interval 0x%X -> immediate", pp->PresentationInterval);
+        pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+        return;
+    }
+    if (cfg->GetString("render.flat_vsync") == "on" && pp->PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE) {
+        LOG_I("render.flat_vsync: the game asked for vsync off -> kept on (interval one)");
+        pp->PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+    }
 }
 
 // Draw a 24x24 square at (8,8) on the back buffer, blinking green twice a second.

@@ -27,3 +27,11 @@ The check listed no files, so it always said "unchanged". Copies made before and
 - Moving pictures inside the world changing with the head.
 - Loading stutter from texture uploads and a hidden 60 fps cap.
 - Settings left changed after uninstalling.
+
+### BUG-003: uneven motion on the flat screen
+Status: fixed, waiting for the user to see it | Severity: 3 | Stage: 1 | Reported: PLAYTEST-1, 2026-12-20
+Repro: start the game on a 60 Hz screen with its own vsync setting on (`VerticalSync 1`).
+Evidence: the log shows the device created with vsync off (`interval=0x80000000`) and about 72 pictures a second (13.9 ms each), not 60. At 17:40 the game reset to vsync on (steady 16.7 ms), and at 17:41:50 back to off. The Stage 0 logs (11:33, 16:06) start the same way.
+Cause: the game's own start-up, not the mod. 72 pictures on 60 screen refreshes means some pictures are shown twice and some never: uneven motion (and tearing).
+Fix: new setting `render.flat_vsync` (default "on") keeps vsync on whenever the game asks for it off; "game" leaves the game's choice. `render.no_vsync` still wins for speed tests and VR. Three new stand-in game checks pass. Not yet checked in the real game: SteamVR was running, so Claude did not start the game.
+

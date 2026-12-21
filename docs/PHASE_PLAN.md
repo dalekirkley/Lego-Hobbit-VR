@@ -1,16 +1,16 @@
 # Phase plan
 
 ## Status: LEGO The Hobbit VR, 2026-12-20
-Mode: agentic | Gate: hard | Stage 1 of 10, built, waiting for PLAYTEST-1
+Mode: agentic | Gate: hard | Stage 1 passed; Stage 2 (3D picture in the headset) next, not started
 
-✅ Done   Game checked · reuse map · backups · Stage 0: mod loads in the game, marker, safe mode, uninstall, speed measured (PLAYTEST-0 passed)
-🔧 Built, not yet tested by you   Stage 1: the mod holds the game camera (tested by Claude: lift and put back); finds the active character → PLAYTEST-1
-🚧 In progress   Nothing: waiting for your test
+✅ Done   Game checked · reuse map · backups · Stage 0: mod loads, marker, safe mode, uninstall, speed (PLAYTEST-0 passed) · Stage 1: the mod holds the game camera and finds the active character (PLAYTEST-1 passed)
+🔧 Built, not yet tested by you   Smooth flat-screen motion (BUG-003 fix): needs a 2-minute look from you
+🚧 In progress   Nothing: Stage 2 waits for your go-ahead
 ⬜ Not started   3D picture · controllers · comfort · HUD panel · cutscene screen · VR Options · installer
 ❌ Won't be in this version   First-person view, physics hands, body tracking (your choice for Harry Potter, assumed here: Q-004) · the DX11 version (it crashes, D-001) · split-screen co-op in 3D (later, Q-005)
-❓ Need from you   Q-002 GitHub repo link (only needed for uploading) · Q-003 Steam update setting (item 1 of PLAYTEST-1)
-🐞 Open bugs   None (BUG-001 verified by you)
-▶ Next   You: PLAYTEST-1 (about 15 minutes, no headset). Me: wait for the result.
+❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
+🐞 Open bugs   BUG-003 (uneven motion on the flat screen, sev-3): fixed, needs your eyes
+▶ Next   You: start the game once and say whether motion is smooth. Me: then Stage 2, on your go-ahead.
 
 ---
 
@@ -21,7 +21,7 @@ Every stage ends at a hard gate: no-headset checks, then a playtest under 15 ite
 - [x] SteamVR is the active OpenXR runtime
 - [x] Game starts flat
 - [x] Fingerprints of all game files, copy of the exe, backup of settings and of the two Steam cloud saves
-- [ ] Steam update setting (Q-003)
+- [x] Steam update setting (Q-003): only update on launch, set by the user 2026-12-20
 
 ### Stage 0: get in, stay safe, measure speed
 Goal: our `d3d9.dll` loads, logs, shows a marker, and steps aside on request; and we know whether the game is fast enough.

@@ -30,6 +30,17 @@
       "label": "Game's own vertical sync off, so the headset (or a speed test) sets the pace; needs game restart",
       "stage": 0
     },
+    "render.flat_vsync": {
+      "type": "enum",
+      "default": "on",
+      "values": [
+        "on",
+        "game"
+      ],
+      "section": "Rendering",
+      "label": "Flat screen: keep vertical sync on (smooth motion); 'game' = leave it as the game asks, which starts with it off (BUG-003)",
+      "stage": 1
+    },
     "diagnostics.crash_log": {
       "type": "bool",
       "default": true,
