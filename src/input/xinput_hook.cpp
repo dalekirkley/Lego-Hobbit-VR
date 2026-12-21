@@ -1,4 +1,5 @@
 #include "input/xinput_hook.h"
+#include "ui/vr_options.h"
 
 #include <windows.h>
 #include <xinput.h>
@@ -258,6 +259,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
         if (inj & press::kStickRight) pad.sThumbLX = 32767;
     }
     if (!realOk && !synthetic) return r;
+    vr_options::FilterPad(pad);  // hold View: VR Options; while open the rows take the pad
     WatchRecenterCombo(pad);
     RotateMoveStick(pad);  // after merging, so every source walks "away from you"
     g_buttons = pad.wButtons;

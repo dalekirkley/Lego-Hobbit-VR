@@ -32,9 +32,23 @@ const Glyph kFont[] = {
     {'N', {0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11}}, {'D', {0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C}},
     {'O', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}}, {'E', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}},
     {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F}}, {'S', {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}},
+    // the rest of the capitals and a few signs, for the VR Options rows
+    {'A', {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}}, {'B', {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E}},
+    {'C', {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E}}, {'F', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10}},
+    {'H', {0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}}, {'J', {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C}},
+    {'K', {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11}}, {'L', {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F}},
+    {'M', {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}}, {'P', {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}},
+    {'Q', {0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D}}, {'R', {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11}},
+    {'T', {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}}, {'U', {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}},
+    {'V', {0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04}}, {'X', {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11}},
+    {'Y', {0x11, 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04}}, {'Z', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F}},
+    {'>', {0x08, 0x04, 0x02, 0x01, 0x02, 0x04, 0x08}}, {'<', {0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02}},
+    {'-', {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}}, {'(', {0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02}},
+    {')', {0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08}},
 };
 
 const Glyph* Find(char c) {
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
     for (const auto& g : kFont)
         if (g.c == c) return &g;
     return nullptr;
@@ -89,6 +103,52 @@ void OnPresent(IDirect3DDevice9* dev) {
         TextRects(l2, x, y + 9 * px, px, rects);
         TextRects(l3, x, y + 18 * px, px, rects);
         if (!rects.empty()) dev->Clear(static_cast<DWORD>(rects.size()), rects.data(), D3DCLEAR_TARGET, D3DCOLOR_XRGB(255, 230, 120), 1.0f, 0);
+    }
+    if (rt) rt->Release();
+    if (bb) bb->Release();
+}
+
+// VR Options (D-017): a list of lines on the back buffer, the chosen one
+// marked and brighter, centred where the game camera looks.
+void DrawMenu(IDirect3DDevice9* dev, const char* const* lines, int count, int chosen) {
+    if (!dev || count <= 0) return;
+    float window = 0, soft = 0, u = 0.5f, v = 0.5f, ss = 1;
+    if (!tabletop::FadeReadout(window, soft, u, v, ss)) u = v = 0.5f;
+    IDirect3DSurface9* bb = nullptr;
+    IDirect3DSurface9* rt = nullptr;
+    if (SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && SUCCEEDED(dev->GetRenderTarget(0, &rt)) &&
+        bb == rt) {
+        D3DSURFACE_DESC d{};
+        bb->GetDesc(&d);
+        size_t longest = 0;
+        for (int i = 0; i < count; ++i) longest = strlen(lines[i]) > longest ? strlen(lines[i]) : longest;
+        LONG px = d.Height / 220 > 2 ? d.Height / 220 : 2;
+        // shrink to fit the screen width if needed
+        while (px > 1 && static_cast<LONG>((longest + 2) * 6 * px + 8 * px) > static_cast<LONG>(d.Width)) --px;
+        const LONG w = static_cast<LONG>((longest + 2) * 6 * px), h = count * 11 * px;
+        LONG x = static_cast<LONG>(u * d.Width) - w / 2;
+        LONG y = static_cast<LONG>(v * d.Height) - h / 2;
+        if (x < 4 * px) x = 4 * px;
+        if (y < 4 * px) y = 4 * px;
+        if (x + w + 4 * px > static_cast<LONG>(d.Width)) x = d.Width - w - 4 * px;
+        if (y + h + 4 * px > static_cast<LONG>(d.Height)) y = d.Height - h - 4 * px;
+        const D3DRECT box{x - 4 * px, y - 4 * px, x + w + 4 * px, y + h + 4 * px};
+        dev->Clear(1, &box, D3DCLEAR_TARGET, D3DCOLOR_XRGB(20, 16, 10), 1.0f, 0);
+        if (chosen >= 0 && chosen < count) {
+            const D3DRECT bar{x - 2 * px, y + chosen * 11 * px - 2 * px, x + w + 2 * px, y + chosen * 11 * px + 9 * px};
+            dev->Clear(1, &bar, D3DCLEAR_TARGET, D3DCOLOR_XRGB(90, 60, 20), 1.0f, 0);
+        }
+        // one Clear per line: one long list of rectangles lost its first lines
+        // whenever the chosen line was not the first (pretend-headset pictures)
+        static std::vector<D3DRECT> rects;
+        for (int i = 0; i < count; ++i) {
+            rects.clear();
+            if (i == chosen) TextRects(">", x, y + i * 11 * px, px, rects);
+            TextRects(lines[i], x + 12 * px, y + i * 11 * px, px, rects);
+            if (!rects.empty())
+                dev->Clear(static_cast<DWORD>(rects.size()), rects.data(), D3DCLEAR_TARGET,
+                           i == chosen ? D3DCOLOR_XRGB(255, 235, 120) : D3DCOLOR_XRGB(220, 200, 150), 1.0f, 0);
+        }
     }
     if (rt) rt->Release();
     if (bb) bb->Release();

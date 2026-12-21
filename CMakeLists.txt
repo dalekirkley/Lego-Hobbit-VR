@@ -72,7 +72,7 @@ add_library(lhobvr_d3d9 SHARED
   src/render/d3d9_hooks.cpp
   src/render/camera_hook.cpp
   src/render/ex_pools.cpp
-  src/render/tabletop.cpp src/input/cutscene_ff.cpp src/render/hud_panel.cpp src/render/vignette.cpp src/render/osd.cpp
+  src/render/tabletop.cpp src/input/cutscene_ff.cpp src/render/hud_panel.cpp src/render/vignette.cpp src/render/osd.cpp src/ui/vr_options.cpp
   src/vr/xr_bridge.cpp)
 # fear-vr's shared IPC contract (MIT, pinned checkout) - the 64-bit host is
 # built from the same headers (host/CMakeLists.txt).

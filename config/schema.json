@@ -344,8 +344,8 @@
       "type": "bool",
       "default": true,
       "section": "VR",
-      "label": "VR Options entry in the game's pause menu",
-      "stage": 9
+      "label": "VR Options: hold View (Back) for 1 second to open the VR settings rows",
+      "stage": 2
     },
     "vr.render_resolution": {
       "type": "enum",

@@ -33,6 +33,7 @@
 #include "input/cutscene_ff.h"
 #include "render/hud_panel.h"
 #include "render/osd.h"
+#include "ui/vr_options.h"
 #include "render/tabletop.h"
 #include "render/vignette.h"
 #include "render/viewports.h"
@@ -354,6 +355,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     }
     lhobvr::vignette::OnPresent(dev);    // comfort vignette, before the shot and the eye copy (Harry Potter)
     lhobvr::osd::OnPresent(dev);         // view-window readout (Harry Potter)
+    lhobvr::vr_options::OnPresent(dev);  // VR Options rows while open (hold View)
     lhobvr::frame_grab::OnPresent(dev);  // before the marker: a clean picture of the game
     lhobvr::xr_bridge::OnPresent(dev);   // this frame's picture -> the headset (before the marker)
     lhobvr::hud_panel::OnPresent();      // hand the HUD picture of a published pair to the headset program
