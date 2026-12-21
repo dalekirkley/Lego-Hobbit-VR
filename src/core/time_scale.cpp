@@ -166,6 +166,13 @@ void OnPresent() {
 // even. The average-frame-time clock (below) still runs when that is unknown.
 uint64_t g_dispNs = 0, g_dispMinNext = 0, g_lastDispNs = 0;
 unsigned g_byDisplay[2] = {}, g_clamped = 0;
+int64_t GameFrameStart(int64_t* freq) {
+    AcquireSRWLockShared(&g_lock);
+    const int64_t v = g_frameStart;
+    if (freq) *freq = g_freq;
+    ReleaseSRWLockShared(&g_lock);
+    return v;
+}
 void SetNextDisplay(uint64_t displayNs, uint64_t minNextNs) {
     AcquireSRWLockExclusive(&g_lock);
     g_dispNs = displayNs, g_dispMinNext = minNextNs;

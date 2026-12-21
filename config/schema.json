@@ -152,6 +152,20 @@
       "label": "Share eye pictures on the graphics card (needs game restart)",
       "stage": 2
     },
+    "cutscene.smooth_audio_clock": {
+      "type": "bool",
+      "default": true,
+      "section": "Cutscenes",
+      "label": "Smooth cutscenes: the game times cutscenes by how far its sound has played, which moves in 10 ms jumps; the game gets a smooth value instead (BUG-015; needs game restart to turn on)",
+      "stage": 2
+    },
+    "diagnostics.audio_clock": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "Log how the game reads its sound play position (BUG-015)",
+      "stage": 2
+    },
     "vr.headset_clock": {
       "type": "bool",
       "default": true,

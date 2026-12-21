@@ -19,6 +19,9 @@ void FrameBoundary(bool even);
 // vr.headset_clock: before FrameBoundary - when the coming frame's picture will
 // be shown (ns, 0 = unknown) and the shortest step the frame after can take.
 void SetNextDisplay(uint64_t displayNs, uint64_t minNextNs);
+// Game time (QPC ticks, as the game sees them) at the start of the current
+// frame - even steps while the even clock runs. QPC frequency in *freq.
+int64_t GameFrameStart(int64_t* freq = nullptr);
 // The game-clock speed in effect now (1 = normal).
 double Applied();
 // Real (unscaled) clocks for the mod's own timing - table smoothing, combos.

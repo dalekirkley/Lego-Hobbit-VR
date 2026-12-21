@@ -41,6 +41,7 @@
 #include "render/vignette.h"
 #include "render/viewports.h"
 #include "vr/xr_bridge.h"
+#include "audio/audio_clock.h"
 
 namespace {
 
@@ -371,6 +372,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhobvr::tabletop::OnPresent();       // after the bridge: the camera for the next frame's eye (Harry Potter's views)
     lhobvr::cutscene_ff::OnPresent();  // hold to fast-forward (Harry Potter); sets the speed for the clock below
     lhobvr::time_scale::OnPresent();
+    lhobvr::audio_clock::LogStats();
     {   // the eye a frame is drawn for is set here, on the Present thread; the
         // cameras must be built on the same thread (render thread off), or a
         // picture could belong to the other eye
@@ -552,6 +554,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         lhobvr::camera_hook::Install();
         lhobvr::vr_options::Install();  // "VR Options" line in the pause menu (ui.vr_options)
         lhobvr::time_scale::Install();
+        lhobvr::audio_clock::Install();  // cutscene.smooth_audio_clock (BUG-015)
         lhobvr::sleep_watch::Install();
         lhobvr::load_cap::Install();
         lhobvr::hitch_probe::Install(*out, true);  // stutter probe (diagnostics.hitch_probe); hud_panel keeps CreateVertexShader     // the game's 60 fps cap (perf.no_loading_cap)  // who makes the drawing thread sleep (Harry Potter)

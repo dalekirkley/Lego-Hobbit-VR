@@ -139,4 +139,7 @@ Evidence, 15:07 run, with game time stepping evenly (6.2-7.1 ms per picture, tim
 - Gameplay: steady walking is even (0 uneven steps, spread 1-8%). The occasional judder lines up with headset frames the game missed (display time jumping 20-34 ms a few times per 10 s).
 - Flat screen, no headset, uncapped (~480 pictures/s, 15:16): the intro camera stops moving for a moment about 100 times a second - a fixed ~10 ms rhythm.
 Hypothesis: cutscenes and the intro follow the sound's playback position (the game uses XAudio2 2.7). That position moves in 10 ms chunks, so at 144 pictures a second each picture gets one chunk or two - uneven steps. On a 60 Hz monitor it hides better.
-Next (needs your go-ahead, research): find what the game reads for cutscene time and smooth it.
+You chose to research this first.
+Found (diagnostics.audio_clock, pretend headset, intro): the game reads its sound's play position (IXAudio2SourceVoice::GetState) once per picture, from one place (LEGOHobbit.exe+0x11C4BB6 at this load). At 144 pictures a second the value changes on only every other picture, and it follows real time - in 3D the two eye pictures are ~2 ms apart, then ~12 ms - so the intro's motion went small step, big step: 166-234 of 300 pictures uneven.
+Try 1 (smooth by real time): no change, 231-233 uneven (real time itself is uneven between eye pictures).
+Fix (cutscene.smooth_audio_clock, default on; needs a restart to switch on): the game gets a play position that advances by the game's own even frame clock, gently pulled toward the real one, never backwards, never more than 30 ms off. Sound itself is untouched. Intro with pretend headset: 0-3 of 300 pictures uneven (before 166-234); intro played to the title screen; no errors; saves unchanged. Installed 15:37.
