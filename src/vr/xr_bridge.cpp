@@ -829,7 +829,8 @@ bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
     if (out.frameId != finishedId) return true;
     if (FakeHeadset()) {  // wait for the next made-up headset frame, like the real one
         const DWORD t0 = time_scale::RealTicks();
-        while (FakeTick() == finishedId && time_scale::RealTicks() - t0 < kRequestWaitMs) Sleep(0);
+        const DWORD nap = live_config::Get()->GetBool("vr.request_wait_sleeps") ? 1 : 0;
+        while (FakeTick() == finishedId && time_scale::RealTicks() - t0 < kRequestWaitMs) Sleep(nap);
         return ReadRequest(out);
     }
     LARGE_INTEGER w0, w1;
@@ -845,9 +846,14 @@ bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
         ok = ReadRequest(out);
         if (!(ok && out.frameId != finishedId)) {
             if (w == WAIT_OBJECT_0) ++g_staleWakes;
-            // the signal is used up: look for the request itself until the limit
-            while (time_scale::RealTicks() - start < kRequestWaitMs) {
-                Sleep(0);
+            // the stale signal is used up: sleep until the next one (the headset
+            // program signals with every new request). vr.request_wait_sleeps off =
+            // the old busy loop, which kept a CPU core at 100% (BUG-015).
+            const bool sleeps = live_config::Get()->GetBool("vr.request_wait_sleeps");
+            for (DWORD spent = time_scale::RealTicks() - start; spent < kRequestWaitMs;
+                 spent = time_scale::RealTicks() - start) {
+                if (sleeps) WaitForSingleObject(g_requestEvent, kRequestWaitMs - spent);
+                else Sleep(0);
                 ok = ReadRequest(out);
                 if (ok && out.frameId != finishedId) break;
             }

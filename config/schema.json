@@ -168,7 +168,7 @@
     },
     "diagnostics.slow_frame_sampler": {
       "type": "bool",
-      "default": true,
+      "default": false,
       "section": "Diagnostics",
       "label": "Look where the game's drawing thread is every millisecond and log where a much-slower-than-usual frame spent its time (BUG-015)",
       "stage": 2
@@ -534,6 +534,13 @@
       "default": false,
       "section": "VR",
       "label": "Game time stands still for the whole of each 3D frame, so parts of the game that read the clock mid-frame (the camera's turning) step evenly (BUG-015)",
+      "stage": 2
+    },
+    "vr.request_wait_sleeps": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "While the game waits for the headset's next request it sleeps instead of busy-looping (the loop kept a CPU core at 100%; BUG-015)",
       "stage": 2
     },
     "vr.pair_wait_ms": {
