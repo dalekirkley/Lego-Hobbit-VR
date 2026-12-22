@@ -117,6 +117,10 @@ void ApplyLens(float* rec, bool want, float fov, float hw, bool isMain) {
 }
 
 std::atomic<unsigned> g_eyeCams{0}, g_eyeCamsLast{0};  // records given an eye camera
+std::atomic<DWORD> g_presentThread{0};                 // thread that presents pictures
+std::atomic<unsigned> g_ownCamFrame{0};                // last frame with a camera built on that thread
+std::atomic<bool> g_ignoreOtherThreads{true};          // camera.ignore_other_threads
+std::atomic<unsigned> g_strayCams{0};
 std::atomic<DWORD> g_camThread{0};                     // thread that builds camera records
 
 void NoteCamera(const float* cam) {
@@ -191,8 +195,20 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         g_real(outView, cameraWorld);
         return;
     }
+    // BUG-020: while loading, the game builds a camera on another thread; as the
+    // frame's first one it became the player's camera for a single picture. (With
+    // the game's drawing thread on, no camera is built on the presenting thread
+    // and nothing is ignored.)
+    const DWORD self = GetCurrentThreadId();
+    if (self == g_presentThread.load()) {
+        g_ownCamFrame = g_presentNo.load();
+    } else if (g_ignoreOtherThreads.load() && g_ownCamFrame.load() != 0 && g_presentNo.load() - g_ownCamFrame.load() < 120) {
+        ++g_strayCams;
+        g_real(outView, cameraWorld);
+        return;
+    }
     ++g_camCalls;
-    g_camThread = GetCurrentThreadId();
+    g_camThread = self;
     const bool hud = IsHudCamera(world);
     float mainNow[16];
     bool isMain = false;
@@ -529,6 +545,12 @@ void NoteMotion() {
 void OnPresent() {
     if (!g_installed) return;
     ++g_presentNo;
+    g_presentThread = GetCurrentThreadId();
+    g_ignoreOtherThreads = live_config::Get()->GetBool("camera.ignore_other_threads");
+    if (const unsigned stray = g_strayCams.exchange(0)) {
+        static unsigned logged = 0;
+        if (logged++ < 40) LOG_I("camera_hook: ignored %u camera(s) built in the background (camera.ignore_other_threads)", stray);
+    }
     UpdateCutscene();
     {  // the game's own lens for its main camera, whenever its shape changes (cutscene detection)
         static float lastHw = -1.0f, lastFov = -1.0f;

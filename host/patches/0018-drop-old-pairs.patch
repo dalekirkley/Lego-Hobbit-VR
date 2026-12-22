@@ -1,0 +1,83 @@
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -129,6 +129,10 @@
+             }
+             continue;
+         }
++        if (argument == "--drop-old-pairs") {  // LEGO Hobbit VR (patch 0018)
++            options.dropOldPairs = true;
++            continue;
++        }
+         if (argument == "--protect-frame-loop") {  // LEGO Hobbit VR (patch 0017)
+             options.protectFrameLoop = true;
+             continue;
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1083,6 +1083,7 @@
+             protected_ = true;
+             ProtectFrameLoop();
+         }
++        if (ipcBridge_) ipcBridge_->SetDropOldPairs(options_.dropOldPairs);  // patch 0018
+         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
+         XrFrameState frameState{XR_TYPE_FRAME_STATE};
+         CheckXr(instance_, xrWaitFrame(session_, &waitInfo, &frameState),
+@@ -1727,6 +1728,7 @@
+                 << " copy_parts_max_us=" << copy.openMaxUs << "/" << copy.copyMaxUs << "/" << copy.stampMaxUs << "/" << copy.flushMaxUs
+                 << " stamp_skipped=" << copy.stampSkipped
+                 << " frame_cpu_max_us=" << frameCpuMaxMicroseconds_
++                << " old_pairs=" << (ipcBridge_ ? ipcBridge_->TakeOldPairs() : 0)
+                 << " pauses_3ms=" << pauses_ << " endframe_avg_us=" << endFrameTotalUs_ / 300 << " reserve=" << (reserve_ ? 1 : 0)
+                 << " swap_wait_max_us=" << swapWaitMaxMicroseconds_
+                 << " input_max_us=" << inputMaxMicroseconds_
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -24,6 +24,9 @@
+     // LEGO Hobbit VR (patch 0017, BUG-015): run at high priority so the busy
+     // game cannot hold the frame loop up
+     bool protectFrameLoop{false};
++    // LEGO Hobbit VR (patch 0018, BUG-020): never show a pair older than the
++    // one already shown (a spare one left behind in its slot)
++    bool dropOldPairs{false};
+ };
+ 
+ int RunOpenXrHost(const OpenXrHostOptions& options);
+--- a/src/host64/ipc_bridge.cpp
++++ b/src/host64/ipc_bridge.cpp
+@@ -625,6 +625,16 @@
+             ReleaseClaim(candidate);
+             continue;
+         }
++        // LEGO Hobbit VR (patch 0018, BUG-020): when two pairs were waiting, only
++        // the newest was taken; the other stayed READY and was shown seconds later,
++        // the next time a new pair was a moment late.
++        if (left.frameId < latestFrameId_) {
++            ++oldPairs_;
++            if (dropOldPairs_) {
++                ReleaseClaim(candidate);
++                continue;
++            }
++        }
+         slotIndex = candidate;
+         claimedFade_[FEARVR_EYE_LEFT] = left.camera;
+         claimedFade_[FEARVR_EYE_RIGHT] = right.camera;
+--- a/src/host64/ipc_bridge.h
++++ b/src/host64/ipc_bridge.h
+@@ -44,6 +44,9 @@
+     bool ConsumeLatestPair();
+     // LEGO Hobbit VR (patch 0016): a finished pair of at least this frame is waiting
+     [[nodiscard]] bool PairReadyAtLeast(std::uint64_t minFrameId) const noexcept;
++    // LEGO Hobbit VR (patch 0018): pairs older than the shown one are thrown away
++    void SetDropOldPairs(bool on) noexcept { dropOldPairs_ = on; }
++    std::uint64_t TakeOldPairs() noexcept { const auto n = oldPairs_; oldPairs_ = 0; return n; }
+ 
+     [[nodiscard]] bool Enabled() const noexcept;
+     [[nodiscard]] bool GameConnected() const noexcept;
+@@ -118,6 +121,8 @@
+     ULONGLONG lastGameHeartbeatTick_{0};
+     std::uint64_t lastGameHeartbeat_{0};
+     std::uint64_t latestFrameId_{0};
++    bool dropOldPairs_{false};  // patch 0018
++    std::uint64_t oldPairs_{0};
+     FearVrGameCameraSample latestImageCamera_{};
+     std::uint64_t latestGeneration_{0};
+     std::uint64_t lastHapticRequestId_{0};

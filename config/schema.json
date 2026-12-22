@@ -557,6 +557,20 @@
       "label": "Headset program runs at high priority so the game cannot hold it up (BUG-015; next start)",
       "stage": 2
     },
+    "vr.drop_old_pairs": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Never show a picture older than the one before it: one left behind in a buffer flashed up seconds later (BUG-020; next start)",
+      "stage": 2
+    },
+    "camera.ignore_other_threads": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Ignore cameras the game builds in the background (loading): one of them was taken for the player's camera for a single picture (BUG-020)",
+      "stage": 2
+    },
     "vr.pair_wait_ms": {
       "type": "float",
       "default": 3.0,
