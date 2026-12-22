@@ -9,14 +9,29 @@
 #include "core/config.h"
 #include "core/time_scale.h"
 #include "diagnostics/log.h"
-#include "render/tabletop.h"
+#include "vr/xr_bridge.h"
 
 namespace lhobvr::motion_bars {
 namespace {
 
 // 0.40 picture widths a second: about how fast the scenery moves while walking
 constexpr double kWidthsPerSec = 0.40;
-constexpr double kPicturesPerSec = 72.0;
+
+// The headset's rate, snapped to a real one so the step stays exactly the same
+// every picture; the bars keep their speed at any rate.
+double PicturesPerSec() {
+    static double s_rate = 72.0;
+    const xr_bridge::EyeTarget t = xr_bridge::NextEye();
+    if (!t.valid || t.stereo || !t.minNextNs) return s_rate;
+    const double hz = 1e9 / static_cast<double>(t.minNextNs);
+    for (const double r : {72.0, 80.0, 90.0, 120.0, 144.0})
+        if (std::fabs(hz - r) < r * 0.03 && r != s_rate) {
+            LOG_I("motion_bars: headset rate %.0f a second", r);
+            s_rate = r;
+        }
+    return s_rate;
+}
+
 constexpr int kBars = 8;
 
 void Row(IDirect3DDevice9* dev, IDirect3DSurface9* back, const D3DSURFACE_DESC& d, LONG top, LONG height, double widths,
@@ -45,8 +60,8 @@ void OnPresent(IDirect3DDevice9* dev) {
         LOG_I("motion_bars: %s", on ? "on (top: same step every picture, bottom: game clock)" : "off");
     }
     if (!on) return;
-    static uint32_t s_n = 0;
-    ++s_n;
+    static double s_top = 0.0;  // widths moved
+    s_top = std::fmod(s_top + kWidthsPerSec / PicturesPerSec(), 1.0);
     int64_t f = 0;
     const int64_t g = time_scale::GameFrameStart(&f);
     IDirect3DSurface9* back = nullptr;
@@ -54,7 +69,7 @@ void OnPresent(IDirect3DDevice9* dev) {
     D3DSURFACE_DESC d{};
     back->GetDesc(&d);
     const LONG h = static_cast<LONG>(d.Height), rowH = h / 12;
-    Row(dev, back, d, h / 5, rowH, s_n * (kWidthsPerSec / kPicturesPerSec), D3DCOLOR_XRGB(255, 255, 255));
+    Row(dev, back, d, h / 5, rowH, s_top, D3DCOLOR_XRGB(255, 255, 255));
     if (f > 0) Row(dev, back, d, h * 7 / 10, rowH, static_cast<double>(g) / static_cast<double>(f) * kWidthsPerSec, D3DCOLOR_XRGB(255, 200, 40));
     back->Release();
 }

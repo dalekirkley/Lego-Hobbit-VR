@@ -203,3 +203,8 @@ BUG-015 gameplay, 2026-12-22 14:31 session: Flat Gameplay Test on - user: "Still
 - Not proven: whether the real headset session differs from the test game, or whether this is strobing of evenly moving pictures at 72 Hz.
 - Next test: table.motion_bars (default on, only with Flat Gameplay Test on): top bars step the same every picture, bottom bars follow the game clock. All smooth but scenery judders = the game's motion; both rows judder = delivery or refresh rate; only the bottom = the clock.
 - Bars checked in the test game (pretend headset): both rows step evenly (2.9-3.2 px of 551 per picture, rounding only). Installed. Headset result: waiting.
+BUG-015 gameplay, 2026-12-22 14:45 session (Flat Gameplay Test + bars): user "Bars judder too" (taken as both rows). So not the game's motion and not the 3D path.
+- Every stage counted clean at 72 Hz: headset program 0-1 repeats per 300 pictures during the bars; SteamVR 8,155 presents, 0 dropped, 0 reprojected; headset link 10,257 frames, 29 not displayed, 11 late (whole session).
+- Leading idea, NOT proven: 72 evenly spaced pictures a second is too few for movement this fast (each picture is flashed briefly, so moving things look stepped; head motion is redrawn by the headset; cutscene cameras move slowly). Against it: a bar followed by the eyes should look smooth even then, so ask how the judder looks (constant or now-and-then).
+- The 2026-12-21 90/120 Hz try is not a fair test: ~30 s at 120, 116-120 pictures/s with 3-11 repeats per 300, before the wake-up/core fix.
+- Bars now keep their speed at any headset rate. Next test: same bars at 120 Hz vs 72 Hz. Clearly smoother = the rate, so aim for 3D at 90/120. No change = the rate is not it.
