@@ -71,6 +71,7 @@ add_library(lhobvr_d3d9 SHARED
   src/diagnostics/frame_stats.cpp
   src/diagnostics/mem_scan.cpp
   src/diagnostics/sleep_watch.cpp
+  src/diagnostics/slow_frame.cpp
   src/core/load_cap.cpp
   src/diagnostics/hitch_probe.cpp
   src/input/xinput_hook.cpp

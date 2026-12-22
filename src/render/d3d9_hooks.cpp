@@ -18,6 +18,7 @@
 
 #include "core/config.h"
 #include "diagnostics/sleep_watch.h"
+#include "diagnostics/slow_frame.h"
 #include "core/load_cap.h"
 #include "diagnostics/hitch_probe.h"
 #include "core/entry.h"
@@ -336,6 +337,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
                                       const RGNDATA* dirty) {
     LARGE_INTEGER modStart, modEnd, qpf;
     QueryPerformanceCounter(&modStart);
+    lhobvr::slow_frame::OnPresent();  // diagnostics.slow_frame_sampler (BUG-015)
     lhobvr::gpu_time::OnPresent(dev);  // diagnostics.gpu_spikes (BUG-015): the game's own work ends here
     lhobvr::hud_panel::OnPresentStart();  // the game's HUD drawing is over for this frame
     lhobvr::frame_stats::BeforePresent(dev);
@@ -404,8 +406,31 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhobvr::hitch_probe::OnPresent((modEnd.QuadPart - modStart.QuadPart) * 1000.0 / qpf.QuadPart);
     LARGE_INTEGER p0, p1, p2;
     QueryPerformanceCounter(&p0);
-    const HRESULT hr = g_realPresent(dev, src, dst, wnd, dirty);
+    // vr.skip_monitor_present (BUG-015): while the headset paces the game and
+    // the game window is hidden, nobody sees the monitor picture, and handing it
+    // to Windows sometimes held the game for 10-35 ms (the slow-frame sampler
+    // found the slow frames inside this call) - a missed headset frame each time
+    const bool skip = cfg->GetBool("vr.skip_monitor_present") && !cfg->GetBool("vr.show_game_window") &&
+                      lhobvr::xr_bridge::HostConnected();
+    const HRESULT hr = skip ? D3D_OK : g_realPresent(dev, src, dst, wnd, dirty);
     QueryPerformanceCounter(&p1);
+    {   // 10 s count of slow monitor presents (diagnostics)
+        static unsigned s_n = 0, s_slow = 0, s_skipped = 0;
+        static double s_max = 0;
+        static DWORD s_t = GetTickCount();
+        const double ms = (p1.QuadPart - p0.QuadPart) * 1000.0 / qpf.QuadPart;
+        ++s_n;
+        if (skip) ++s_skipped;
+        if (ms > 8.0) ++s_slow;
+        if (ms > s_max) s_max = ms;
+        if (GetTickCount() - s_t >= 10000) {
+            LOG_I("present: last 10 s %u frames, %u skipped (vr.skip_monitor_present), %u took over 8 ms, longest %.1f ms",
+                  s_n, s_skipped, s_slow, s_max);
+            s_n = s_slow = s_skipped = 0;
+            s_max = 0;
+            s_t = GetTickCount();
+        }
+    }
     {   // vr.headset_clock: game time follows the headset's display times
         const lhobvr::xr_bridge::EyeTarget nx = lhobvr::xr_bridge::NextEye();
         const bool on = cfg->GetBool("vr.headset_clock") && nx.valid;

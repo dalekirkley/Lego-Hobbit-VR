@@ -11,13 +11,16 @@
 namespace lhobvr::gpu_time {
 namespace {
 
-constexpr int kRing = 8;  // read back a few frames later, never waiting
+constexpr int kRing = 8;
+constexpr int kNotes = 5;
+volatile LONG64 g_note[kNotes] = {};  // this frame so far  // read back a few frames later, never waiting
 struct Slot {
     IDirect3DQuery9* disjoint = nullptr;
     IDirect3DQuery9* freq = nullptr;
     IDirect3DQuery9* begin = nullptr;
     IDirect3DQuery9* end = nullptr;
     bool used = false;
+    long long note[kNotes] = {};  // what the mod sent to the card in this frame
 };
 Slot g_ring[kRing];
 int g_head = 0;
@@ -57,7 +60,9 @@ void Collect(Slot& s) {
         ++g_over;
         const DWORD t = GetTickCount();
         if (t - g_minute > 60000) g_minute = t, g_logged = 0;
-        if (g_logged++ < 60) LOG_I("gpu_time: spike - the graphics card spent %.1f ms on one game frame", ms);
+        if (g_logged++ < 60)
+            LOG_I("gpu_time: spike - the graphics card spent %.1f ms on one game frame; the mod sent %lld texture levels (%.2f MB), %lld buffer pieces (%.2f MB), %lld new resources",
+                  ms, s.note[0], s.note[1] / 1048576.0, s.note[2], s.note[3] / 1048576.0, s.note[4]);
     }
 }
 
@@ -89,6 +94,7 @@ void OnPresent(IDirect3DDevice9* dev) {
         s.end->Issue(D3DISSUE_END);
         s.disjoint->Issue(D3DISSUE_END);
         s.used = true;
+        for (int i = 0; i < kNotes; ++i) s.note[i] = InterlockedExchange64(&g_note[i], 0);
         g_head = (g_head + 1) % kRing;
         g_open = false;
     }
@@ -103,6 +109,10 @@ void OnPresent(IDirect3DDevice9* dev) {
         g_sum = g_max = 0;
         g_last = t;
     }
+}
+
+void Note(int kind, long long amount) {
+    if (kind >= 0 && kind < kNotes) InterlockedAdd64(&g_note[kind], amount);
 }
 
 void OnFirstWork(IDirect3DDevice9* dev) {

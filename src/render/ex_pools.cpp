@@ -9,6 +9,7 @@
 // An Ex device never loses DEFAULT-pool resources, so nothing needs restoring.
 // If a stand-in can't be created the call is retried without DYNAMIC, and the
 // failure is logged (never silent).
+#include "diagnostics/gpu_time.h"
 #include "render/ex_pools.h"
 
 #include <windows.h>
@@ -73,6 +74,7 @@ struct CostTimer {
         while (us > m && InterlockedCompareExchange64(&g_costMaxUs[k], us, m) != m) m = g_costMaxUs[k];
         if (k <= kIb) {
             InterlockedIncrement64(&g_frameCreates);
+            gpu_time::Note(4, 1);
             InterlockedAdd64(&g_frameCreateUs, us);
         } else {
             InterlockedAdd64(&g_frameLockUs, us);
@@ -278,6 +280,14 @@ void FlushUploads() {
         HRESULT hr = u.src->GetSurfaceLevel(u.level, &from);
         if (SUCCEEDED(hr)) hr = u.dst->GetSurfaceLevel(u.level, &to);
         if (SUCCEEDED(hr)) hr = g_dev->UpdateSurface(from, nullptr, to, nullptr);
+        if (SUCCEEDED(hr)) {  // diagnostics.gpu_spikes: what each frame sends
+            D3DSURFACE_DESC d{};
+            from->GetDesc(&d);
+            const bool dxt1 = d.Format == D3DFMT_DXT1;
+            const bool dxt = dxt1 || d.Format == D3DFMT_DXT2 || d.Format == D3DFMT_DXT3 || d.Format == D3DFMT_DXT4 || d.Format == D3DFMT_DXT5;
+            gpu_time::Note(0, 1);
+            gpu_time::Note(1, dxt ? (dxt1 ? d.Width * d.Height / 2 : d.Width * d.Height) : 4LL * d.Width * d.Height);
+        }
         if (FAILED(hr) && InterlockedIncrement(&g_upFails) <= 10) {
             D3DSURFACE_DESC d{};
             u.src->GetLevelDesc(u.level, &d);
@@ -429,6 +439,8 @@ template <class B, class L, class U> bool ShadowUnlock(B* b, L realLock, U realU
             memcpy(dst, sh->mem.data() + lo, hi - lo);
             realUnlock(b);
             InterlockedAdd64(&g_shadowSentBytes, hi - lo);
+            gpu_time::Note(2, 1);
+            gpu_time::Note(3, hi - lo);
         } else {
             LockFailed(0, E_FAIL, 0, nullptr);
         }

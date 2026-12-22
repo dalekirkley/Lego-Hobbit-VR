@@ -5,5 +5,7 @@
 struct IDirect3DDevice9;
 namespace lhobvr::gpu_time {
 void OnPresent(IDirect3DDevice9* dev);  // call just before the real Present
+// kinds: 0 texture levels, 1 texture bytes, 2 buffer pieces, 3 buffer bytes, 4 new resources
+void Note(int kind, long long amount);
 void OnFirstWork(IDirect3DDevice9* dev);  // from SetViewport: the frame's first work
 }  // namespace lhobvr::gpu_time

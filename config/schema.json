@@ -159,6 +159,13 @@
       "label": "Smooth cutscenes: the game times cutscenes by how far its sound has played, which moves in 10 ms jumps; the game gets a smooth value instead (BUG-015; VR Options page 1: Smooth Cutscenes)",
       "stage": 2
     },
+    "diagnostics.slow_frame_sampler": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "Look where the game's drawing thread is every millisecond and log where a much-slower-than-usual frame spent its time (BUG-015)",
+      "stage": 2
+    },
     "diagnostics.gpu_spikes": {
       "type": "bool",
       "default": true,
@@ -488,6 +495,13 @@
       "max": 3.0,
       "section": "Developer",
       "label": "Developer tests: make the pretend headset's display times wobble by up to this much (ms), like the real one",
+      "stage": 2
+    },
+    "vr.skip_monitor_present": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "While the headset shows the game and the game window is hidden, don't also send each picture to the monitor (Windows sometimes held the game 10-35 ms there: a stutter; BUG-015)",
       "stage": 2
     },
     "vr.request_after_submit": {
