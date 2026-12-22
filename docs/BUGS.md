@@ -216,14 +216,16 @@ BUG-015 gameplay, 2026-12-22 15:01 session (bars, 120/90/80/144/96 Hz): user "in
 - If the reserve is still lost: the lhobvr_pause lines say which part to move off the frame loop.
 BUG-015, 2026-12-22 15:24 session (vr.protect_host on): user "it stays mostly smooth". SteamVR's reserve picture was held for the whole session (reserve=1 in every window, xrEndFrame ~13.6 ms). Loss of sync fixed as far as this session shows; keep open until a longer play confirms it.
 
+BUG-015, 2026-12-22 15:49 session: SteamVR's reserve picture was held from 15:49:18, then lost at 15:53:55 and not regained before the end (15:56); the user reported no judder. This time the headset program had no long pause (at most 2.9 ms); one xrEndFrame took 16.5 ms shortly before, so the hold-up may be on SteamVR's side (not proven). vr.protect_host therefore cannot prevent every loss. Next idea: a way to win the reserve back, as opening the dashboard does.
+
 ### BUG-020: now and then a single picture that does not belong
-Status: fix installed, not yet checked in the headset | Severity: 3 | Stage: 2 | Reported: 2026-12-22 ("a single frame is being displayed that is not part of the same frame sequence")
+Status: verified by the user in the headset, 2026-12-22 (that session: 33 old pictures thrown away) | Severity: 3 | Stage: 2 | Reported: 2026-12-22 ("a single frame is being displayed that is not part of the same frame sequence")
 - Cause 1: when two finished pairs were waiting, the headset program took the newest and left the other in its slot; the next time a new pair was late it showed that old one. Log: image_age_max 11-220 frames in about a dozen windows. Reproduced with the program's own slot code: picture 100 shown after 299.
 - Fix 1: vr.drop_old_pairs (default on, next start; host patch 0018). perf_frame old_pairs= counts them.
 - Cause 2 (once, 15:30:06): while loading, the game built a camera on another thread; it became the player's camera for one left-eye picture, 67 units away. Fix 2: camera.ignore_other_threads (default on). The background cameras are seen and ignored in the test game (log: "ignored N camera(s)").
 - Harry Potter uses the same headset program, so cause 1 probably applies there (not checked, not changed).
 
 ### BUG-021: the map shows the desk and map parts beyond its frame
-Status: fixed in the test game, not yet checked in the headset | Severity: 3 | Stage: 2 | Reported: 2026-12-22
+Status: verified by the user in the headset, 2026-12-22 | Severity: 3 | Stage: 2 | Reported: 2026-12-22
 - Cause: the map draws 27-28 cameras, so it did not count as a menu and stayed in 3D; the headset's wide view showed what a 16:9 picture hides.
 - Fix: table.map_screen (default on): camera_hook::MapOpen reads the game's cHubMap object. Test game: map by Back and by View Map fills the 16:9 screen, closing it returns to 3D.
