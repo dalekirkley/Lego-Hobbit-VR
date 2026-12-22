@@ -550,6 +550,13 @@
       "label": "While the game waits for the headset's next request it sleeps instead of busy-looping (the loop kept a CPU core at 100%; BUG-015)",
       "stage": 2
     },
+    "vr.protect_host": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Headset program runs at high priority so the game cannot hold it up (BUG-015; next start)",
+      "stage": 2
+    },
     "vr.pair_wait_ms": {
       "type": "float",
       "default": 3.0,

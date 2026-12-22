@@ -1,0 +1,177 @@
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -129,6 +129,10 @@
+             }
+             continue;
+         }
++        if (argument == "--protect-frame-loop") {  // LEGO Hobbit VR (patch 0017)
++            options.protectFrameLoop = true;
++            continue;
++        }
+         if (argument == "--pair-wait-us") {  // LEGO Hobbit VR (patch 0016)
+             if (++index >= argc) {
+                 std::fprintf(stderr, "--pair-wait-us needs a number.\n");
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1018,7 +1018,71 @@
+         return LoopResult::Exit;
+     }
+ 
++    // LEGO Hobbit VR (patch 0017, BUG-015): one long pause here uses up the
++    // picture SteamVR keeps in reserve, and it does not come back by itself.
++    void ProtectFrameLoop() {
++        const BOOL cls = SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
++        PROCESS_POWER_THROTTLING_STATE power{};
++        power.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
++        // StateMask 0 = never slow us down, keep exact timers without a window
++        power.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED | 0x4 /* IGNORE_TIMER_RESOLUTION */;
++        const BOOL pow = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &power, sizeof(power));
++        bool mm = false;
++        if (HMODULE avrt = LoadLibraryExW(L"avrt.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
++            using SetFn = HANDLE(WINAPI*)(LPCWSTR, LPDWORD);
++            using PrioFn = BOOL(WINAPI*)(HANDLE, int);
++            const auto set = reinterpret_cast<SetFn>(GetProcAddress(avrt, "AvSetMmThreadCharacteristicsW"));
++            const auto prio = reinterpret_cast<PrioFn>(GetProcAddress(avrt, "AvSetMmThreadPriority"));
++            DWORD task = 0;
++            const HANDLE h = set ? set(L"Games", &task) : nullptr;
++            mm = h != nullptr && prio != nullptr && prio(h, 2 /* AVRT_PRIORITY_CRITICAL */);
++        }
++        HRESULT gpu = E_FAIL;
++        IDXGIDevice* dxgi = nullptr;
++        if (device_ && SUCCEEDED(device_->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgi)))) {
++            gpu = dxgi->SetGPUThreadPriority(7);
++            dxgi->Release();
++        }
++        std::ostringstream m;
++        m << "high priority: process=" << (cls ? "ok" : "FAILED") << " no_slowdown=" << (pow ? "ok" : "FAILED")
++          << " multimedia_thread=" << (mm ? "ok" : "FAILED") << " gpu=" << (SUCCEEDED(gpu) ? "ok" : "FAILED");
++        logger_.Write("INFO", "lhobvr_protect", m.str());
++    }
++
++    // Marks how far this frame has got (microseconds since xrBeginFrame).
++    void MarkFrame(int part) { frameMarks_[part] = MicrosecondsSince(frameMarkStart_); }
++
++    // After xrEndFrame: names long pauses and tracks SteamVR's reserve picture
++    // (while it is there, xrEndFrame waits most of a headset frame every time).
++    void NotePauses(std::uint64_t busyUs, std::uint64_t endFrameUs, double periodUs) {
++        ULONG64 cycles = 0;
++        QueryThreadCycleTime(GetCurrentThread(), &cycles);
++        if (busyUs > 3000) {
++            ++pauses_;
++            if (pausesLogged_ < 400) {
++                ++pausesLogged_;
++                std::ostringstream m;
++                m << "busy_us=" << busyUs << " input_end=" << frameMarks_[0] << " wait_end=" << frameMarks_[1]
++                  << " copy_end=" << frameMarks_[2] << " draw_end=" << frameMarks_[3] << " flush_end=" << frameMarks_[4]
++                  << " worked_kcycles=" << (cycles - frameCyclesStart_) / 1000 << " endframe_us=" << endFrameUs
++                  << " reserve=" << (reserve_ ? 1 : 0);
++                logger_.Write("INFO", "lhobvr_pause", m.str());
++            }
++        }
++        endFrameTotalUs_ += endFrameUs;
++        endFrameShare_ += 0.1 * (static_cast<double>(endFrameUs) / periodUs - endFrameShare_);
++        const bool now = reserve_ ? endFrameShare_ > 0.3 : endFrameShare_ > 0.6;
++        if (now != reserve_) {
++            reserve_ = now;
++            logger_.Write("INFO", "lhobvr_reserve", now ? "SteamVR holds a reserve picture" : "reserve picture LOST");
++        }
++    }
++
+     bool RenderFrame() {
++        if (options_.protectFrameLoop && !protected_) {
++            protected_ = true;
++            ProtectFrameLoop();
++        }
+         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
+         XrFrameState frameState{XR_TYPE_FRAME_STATE};
+         CheckXr(instance_, xrWaitFrame(session_, &waitInfo, &frameState),
+@@ -1033,6 +1097,9 @@
+         // der Kompositor zeigt das letzte Bild ein zweites Mal.
+         const auto frameCpuStart = std::chrono::steady_clock::now();
+         frameSwapWaitMicroseconds_ = 0;
++        frameMarkStart_ = SteadyClock::now();  // patch 0017
++        for (auto& mark : frameMarks_) mark = 0;
++        QueryThreadCycleTime(GetCurrentThread(), &frameCyclesStart_);
+ 
+         const auto inputStart = SteadyClock::now();
+         if (ipcBridge_ && xrInput_) {
+@@ -1066,6 +1133,7 @@
+ 
+         inputMaxMicroseconds_ =
+             (std::max)(inputMaxMicroseconds_, MicrosecondsSince(inputStart));
++        MarkFrame(0);
+ 
+         const XrCompositionLayerBaseHeader* layers[6]{};
+         XrCompositionLayerQuad hudQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+@@ -1251,7 +1319,9 @@
+                             ++pairWaitsArrived_;
+                         }
+                     }
++                    MarkFrame(1);
+                     ipcBridge_->ConsumeLatestPair();
++                    MarkFrame(2);
+                 }
+                 const RenderPoseSample* imagePose = nullptr;
+                 LocomotionReprojection locomotion{};
+@@ -1534,7 +1604,9 @@
+             // Befehlswarteschlange des Treibers voll ist â€” und der grosse
+             // GPU-Verbraucher auf diesem Rechner ist das Spiel selbst.
+             const auto flushStart = SteadyClock::now();
++            MarkFrame(3);
+             deviceContext_->Flush();
++            MarkFrame(4);
+             flushMaxMicroseconds_ = (std::max)(
+                 flushMaxMicroseconds_, MicrosecondsSince(flushStart));
+         }
+@@ -1587,6 +1659,8 @@
+         if (frameCpuMicroseconds > kLongFrameMicroseconds) {
+             ++longFrames_;
+         }
++        NotePauses(frameCpuMicroseconds, endFrameMicroseconds,
++                   frameState.predictedDisplayPeriod > 0 ? static_cast<double>(frameState.predictedDisplayPeriod) / 1000.0 : 13889.0);
+ 
+         if (submittedFrames_ != 0 && submittedFrames_ % 300 == 0) {
+             logger_.Write("INFO", "frame_progress",
+@@ -1653,6 +1727,7 @@
+                 << " copy_parts_max_us=" << copy.openMaxUs << "/" << copy.copyMaxUs << "/" << copy.stampMaxUs << "/" << copy.flushMaxUs
+                 << " stamp_skipped=" << copy.stampSkipped
+                 << " frame_cpu_max_us=" << frameCpuMaxMicroseconds_
++                << " pauses_3ms=" << pauses_ << " endframe_avg_us=" << endFrameTotalUs_ / 300 << " reserve=" << (reserve_ ? 1 : 0)
+                 << " swap_wait_max_us=" << swapWaitMaxMicroseconds_
+                 << " input_max_us=" << inputMaxMicroseconds_
+                 << " locate_max_us=" << locateMaxMicroseconds_
+@@ -1675,6 +1750,7 @@
+         logger_.Write("INFO", "perf_frame", message.str());
+         reusedFrames_ = 0;
+         pairWaits_ = pairWaitsArrived_ = pairWaitTotalUs_ = 0;
++        pauses_ = endFrameTotalUs_ = 0;  // patch 0017
+         imageAgeSamples_ = 0;
+         imageAgeTotalFrames_ = 0;
+         imageAgeMaxFrames_ = 0;
+@@ -2413,6 +2489,14 @@
+         std::chrono::steady_clock::now()};
+     std::uint64_t reusedFrames_{0};
+     std::uint64_t pairWaits_{0}, pairWaitsArrived_{0}, pairWaitTotalUs_{0};  // patch 0016
++    // patch 0017
++    bool protected_{false};
++    bool reserve_{false};
++    double endFrameShare_{0.0};
++    std::uint64_t pauses_{0}, pausesLogged_{0}, endFrameTotalUs_{0};
++    std::uint64_t frameMarks_[5]{};
++    ULONG64 frameCyclesStart_{0};
++    SteadyClock::time_point frameMarkStart_{};
+     std::uint64_t imageAgeSamples_{0};
+     std::uint64_t imageAgeTotalFrames_{0};
+     std::uint64_t imageAgeMaxFrames_{0};
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -21,6 +21,9 @@
+     // LEGO Hobbit VR (patch 0016, BUG-015): wait up to this long for the pair
+     // that is due before showing the previous one again (0 = never wait)
+     std::uint32_t pairWaitUs{0};
++    // LEGO Hobbit VR (patch 0017, BUG-015): run at high priority so the busy
++    // game cannot hold the frame loop up
++    bool protectFrameLoop{false};
+ };
+ 
+ int RunOpenXrHost(const OpenXrHostOptions& options);
