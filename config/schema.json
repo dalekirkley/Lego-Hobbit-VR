@@ -800,6 +800,13 @@
       "label": "Fast-forward speed (times normal)",
       "stage": 2
     },
+    "cutscene.fast_forward_intro": {
+      "type": "bool",
+      "default": true,
+      "section": "Cutscenes",
+      "label": "Hold A to fast-forward the opening intro too",
+      "stage": 2
+    },
     "cutscene.fast_forward_story_only": {
       "type": "bool",
       "default": true,

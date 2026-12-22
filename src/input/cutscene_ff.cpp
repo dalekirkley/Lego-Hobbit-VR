@@ -1,5 +1,7 @@
 ﻿#include "input/cutscene_ff.h"
 
+#include "audio/audio_clock.h"
+
 #include <windows.h>
 #include <xinput.h>
 
@@ -51,6 +53,9 @@ void OnPresent() {
         want = held && (cfg->GetBool("cutscene.fast_forward_story_only")
                             ? g_introOver && ((camera_hook::InCutscene() && !cauldron) || camera_hook::InLevelCutscene())
                             : camera_hook::NonInteractive());
+        // cutscene.fast_forward_intro (you, 2026-12-21: "game intro still cannot be sped up
+        // with A, whereas the main menu screen can"): the opening intro too.
+        if (held && !g_introOver && cfg->GetBool("cutscene.fast_forward_intro")) want = true;
     }
     const unsigned calls = camera_hook::StableCalls(), cams = camera_hook::StableCameras();
     if (cams && !camera_hook::InIntro()) g_introOver = true;  // The Hobbit: the main menu (27 records) or later
@@ -65,6 +70,7 @@ void OnPresent() {
               camera_hook::CamerasLastFrame());
     }
     time_scale::SetHoldScale(want ? cfg->GetFloat("cutscene.fast_forward_speed") : 1.0);
+    audio_clock::SetFastForward(want ? cfg->GetFloat("cutscene.fast_forward_speed") : 1.0);  // they follow the sound
 }
 
 bool Active() { return g_active; }

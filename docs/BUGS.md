@@ -101,6 +101,7 @@ Status: likely not a mod bug (PLAYTEST-2C: presses reached the game at 12:17:27-
 What: the controllers did nothing during the intro screens. They worked later in 3D.
 Evidence: lhobvr.log 11:49:27: "VR controllers not reaching the game (SteamVR has not given this game input focus...)"; host log: no controller profile at 19:49:27 UTC.
 Hypothesis: same cause as BUG-009. Steam's flat-game screen held the controllers until the 3D view took over.
+Reopened 2026-12-21 (you): "game intro still cannot be sped up with A, whereas the main menu screen can, Very much the wrong way around." The game ignores the controller in the intro, and the intro is timed by its sound, so speeding up the game clock alone could not work. Fix (cutscene.fast_forward_intro, default on): holding A fast-forwards the intro too, and fast-forward now also moves the sound position the game reads (sound itself plays normally). Pretend-headset test, A held from 12 s: intro to the title area in 29 s (45 s without). Installed 16:42.
 
 ### BUG-012: judder and split-second drops to the flat screen in play
 Status: fix built and installed 2026-12-21 (table.cutscene_settle_s); pretend-headset run: 0 false cutscenes in 2 min; waiting for PLAYTEST-2D | Severity: 2 | Stage: 2 | Reported: PLAYTEST-2C, 2026-12-21

@@ -67,7 +67,9 @@ struct Smooth {
     UINT64 out = 0;        // last value handed out
     UINT32 rate = 0;       // samples per second
     int64_t lastFrame = 0; // game frame start at the last answer
+    double ahead = 0.0;    // samples the game is shown ahead of the sound (fast-forward)
 };
+std::atomic<double> g_ffSpeed{1.0};
 SRWLOCK g_lock = SRWLOCK_INIT;
 std::unordered_map<void*, Smooth> g_voices;
 
@@ -91,7 +93,8 @@ void STDMETHODCALLTYPE HookGetState(void* voice, VoiceState* st) {
     if (!st) return;
     const auto cfg = live_config::Get();
     const bool smooth = cfg->GetBool("cutscene.smooth_audio_clock");
-    if (!smooth && !g_diag) return;
+    const double ff = g_ffSpeed.load();
+    if (!smooth && !g_diag && ff == 1.0) return;
     const LONGLONG now = time_scale::RealQpc();
     AcquireSRWLockExclusive(&g_lock);
     Smooth& s = g_voices[voice];
@@ -103,6 +106,7 @@ void STDMETHODCALLTYPE HookGetState(void* voice, VoiceState* st) {
         if (g_getRatio) g_getRatio(voice, &r);
         s.rate = static_cast<UINT32>(d.InputSampleRate * (r > 0.0f ? r : 1.0f));
         s.out = 0;
+        s.ahead = 0.0;
     }
     const bool changed = st->SamplesPlayed != s.real || fresh;
     if (changed) s.real = st->SamplesPlayed, s.realAt = now;
@@ -111,7 +115,7 @@ void STDMETHODCALLTYPE HookGetState(void* voice, VoiceState* st) {
         if (changed) InterlockedIncrement(&g_changes);
         NoteCaller(_ReturnAddress());
     }
-    if (smooth && s.rate) {
+    if ((smooth || ff != 1.0) && s.rate) {  // fast-forward always takes this path
         // advance by the game's own (even) frame clock, gently pulled toward
         // the real position, never backwards, at most 30 ms off the truth
         int64_t gf = 1;
@@ -123,15 +127,17 @@ void STDMETHODCALLTYPE HookGetState(void* voice, VoiceState* st) {
             double step = static_cast<double>(frame - s.lastFrame) / static_cast<double>(gf) * s.rate;
             if (step < 0.0) step = 0.0;
             if (step > 0.1 * s.rate) step = 0.1 * s.rate;  // hitch: don't run away
+            if (ff > 1.0) s.ahead += step * (ff - 1.0), step *= ff;  // hold-to-fast-forward
             double v = static_cast<double>(s.out) + step;
-            const double target = static_cast<double>(st->SamplesPlayed) + s.rate * 0.005;  // middle of a chunk
+            const double target = static_cast<double>(st->SamplesPlayed) + s.ahead + s.rate * 0.005;  // middle of a chunk
             v += (target - v) * 0.05;
             if (v < static_cast<double>(s.out)) v = static_cast<double>(s.out);
             s.out = static_cast<UINT64>(v);
         }
         s.lastFrame = frame;
-        if (s.out + lim < st->SamplesPlayed) s.out = st->SamplesPlayed - lim;
-        if (s.out > st->SamplesPlayed + lim) s.out = st->SamplesPlayed + lim;
+        const UINT64 truth = st->SamplesPlayed + static_cast<UINT64>(s.ahead);
+        if (s.out + lim < truth) s.out = truth - lim;
+        if (s.out > truth + lim) s.out = truth + lim;
         if (s.out != st->SamplesPlayed) InterlockedIncrement(&g_smoothed);
         st->SamplesPlayed = s.out;
     }
@@ -203,6 +209,8 @@ void Install() {
         CloseHandle(t);
     }
 }
+
+void SetFastForward(double speed) { g_ffSpeed.store(speed > 1.0 ? speed : 1.0); }
 
 void LogStats() {
     if (!g_diag) return;
