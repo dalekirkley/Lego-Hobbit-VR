@@ -139,3 +139,15 @@ Date: 2026-12-21  Stage: 2
 Tried since D-020: buffer copies (lock waits 150-280 ms -> 4 ms), headset-timed game clock, rounding fix, eyes-same-moment (no difference), smooth cutscene sound clock (game motion even: 205-234 -> 14-25 uneven of 300). You see no change from any of them.
 Evidence now: game side is even; headset program delivers fresh pictures at ~72/s with 0 reuses most of the time, but has single frames where it blocks 20-45 ms in its GPU flush (a few per 5 s). SteamVR's streaming log shows 2,641 of 18,010 frames with no new picture for 15:39 (earlier today 29-224). You say it isn't the wireless link.
 Next: stop guessing. Ask for a SteamVR screenshot (taken in the headset) of fpsVR's frame-time graph during a cutscene, so I see exactly the spikes you see.
+
+### D-022 — Stall report: BUG-015 gameplay judder (camera following Bilbo)
+Date: 2026-12-21  Stage: 2
+Tried (each built, checked without the headset, installed; user: "not fixed" after each):
+1. vr.request_after_submit (host 0015) - fixed intro/cutscene judder (confirmed), not gameplay.
+2. vr.skip_monitor_present - SteamVR now 0 reprojected, but gameplay unchanged.
+3. vr.display_step_account - never triggered.
+4. vr.wait_for_new_request - hidden no-target frames down from ~1/s to 25 in 4 min; per-eye game motion now matches the headset's display moments (uneven camera steps 27-46 per 6,200 pictures). User: not fixed.
+5. vr.pair_wait_ms (host 0016) - the headset program waits up to 3 ms for a late pair; repeats at 72 Hz were already only 0-4 per 4 s and many waits succeed. User: not fixed.
+Evidence: every measure we log now says delivery and game timing are even, yet the user still sees judder while the camera follows Bilbo, and none while only the head moves. So either what we log is not what the game uses (e.g. the game reads its clock at uneven moments within a frame, or interpolates camera/character on its own fixed tick), or the headset-timed clock itself (Hobbit-only; Harry Potter never had it and played smooth after BUG-008) is the cause.
+Next rung: A/B the game clock. New VR Options row "Game Clock Headset/Even" (vr.headset_clock; page 2, replacing Reset All there - Reset All stays in the hold-View list). Even = Harry Potter's clock. If Even is smooth, the headset clock is the culprit and becomes default-off. If both judder, next diagnostic is logging the clock values the game actually reads inside each frame.
+From the user: one short A/B in the headset (no capture needed).

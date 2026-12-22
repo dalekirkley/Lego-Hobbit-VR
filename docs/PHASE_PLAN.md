@@ -10,7 +10,7 @@ Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) buil
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
 🐞 Open bugs   BUG-013 (judder; fix 2 installed: buffer copies) · BUG-014 (depth mismatch while moving; fix installed) · BUG-012 (cinema-screen flicks; fix 2 installed) · BUG-010 (curved screen; fixed, one more check) · BUG-005 / BUG-008 (need your check) · BUG-004 (sev-3) · BUG-006 (sev-4)
-▶ Next   You: play a few minutes of gameplay (BUG-015: monitor picture skipped). Me: read where any slow frames went.
+▶ Next   You: A/B "Game Clock" Headset vs Even while walking Bilbo (BUG-015, D-022). Me: make the smooth one the default.
 
 ---
 
