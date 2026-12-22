@@ -21,6 +21,7 @@ bool g_active = false;
 bool g_introOver = false;    // the main menu (or gameplay) has shown since the game started
 
 unsigned g_lastCalls = 0, g_lastCams = 0;
+bool g_playSeen = false;  // gameplay seen since the main menu
 
 WORD ButtonMask(const std::string& name) {
     if (name == "b") return XINPUT_GAMEPAD_B;
@@ -51,7 +52,7 @@ void OnPresent() {
         // story_only (default): every cutscene, seen before or not (user 2026-12-16) - but not the
         // opening intro (before the first main menu), the menus or the loading cauldron.
         want = held && (cfg->GetBool("cutscene.fast_forward_story_only")
-                            ? g_introOver && ((camera_hook::InCutscene() && !cauldron) || camera_hook::InLevelCutscene())
+                            ? g_introOver && g_playSeen && ((camera_hook::InCutscene() && !cauldron) || camera_hook::InLevelCutscene())
                             : camera_hook::NonInteractive());
         // cutscene.fast_forward_intro (you, 2026-12-21: "game intro still cannot be sped up
         // with A, whereas the main menu screen can"): the opening intro too.
@@ -59,6 +60,12 @@ void OnPresent() {
     }
     const unsigned calls = camera_hook::StableCalls(), cams = camera_hook::StableCameras();
     if (cams && !camera_hook::InIntro()) g_introOver = true;  // The Hobbit: the main menu (27 records) or later
+    // you, 2026-12-21: "it also forwards through the main menu scenes" - the main menu's
+    // scenes look like story cutscenes, so nothing fast-forwards between the end of the
+    // intro and the first gameplay.
+    static unsigned playFrames = 0;  // 2 s of gameplay in a row, so one odd frame doesn't count
+    playFrames = (g_introOver && !camera_hook::InCutscene() && !camera_hook::FrontEnd() && !camera_hook::NonInteractive()) ? playFrames + 1 : 0;
+    if (playFrames > 144 && !g_playSeen) g_playSeen = true, LOG_I("cutscene_ff: gameplay reached - cutscenes can be fast-forwarded from now on");
     if (calls != g_lastCalls || cams != g_lastCams) {
         g_lastCalls = calls, g_lastCams = cams;
         if (cams) LOG_I("cutscene_ff: game screen pattern %u views / %u cameras (%s)", calls, cams,
