@@ -39,6 +39,7 @@
 #include "render/osd.h"
 #include "ui/vr_options.h"
 #include "render/tabletop.h"
+#include <cmath>
 #include "render/vignette.h"
 #include "render/viewports.h"
 #include "vr/xr_bridge.h"
@@ -459,7 +460,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
                     wcscat_s(path, name);
                     if (_wfopen_s(&s_f, path, L"w") != 0) s_f = nullptr;
                     if (s_f) {
-                        fprintf(s_f, "real_ms,eye,stereo,second,display_ms,game_ms,cam_x,cam_y,cam_z,chr_x,chr_y,chr_z,by_display,disp_step_ms,step_ms,clamped,ahead_ms,applied,clock_disp_ms,clock_last_disp_ms\n");
+                        fprintf(s_f, "real_ms,eye,stereo,second,display_ms,game_ms,cam_x,cam_y,cam_z,chr_x,chr_y,chr_z,by_display,disp_step_ms,step_ms,clamped,ahead_ms,applied,clock_disp_ms,clock_last_disp_ms,cam_yaw,view_x,view_y,view_z,view_yaw,head_yaw\n");
                         LOG_I("motion_trace: writing one row per picture while the character moves (diagnostics.motion_trace)");
                     }
                 }
@@ -467,11 +468,18 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
                     int64_t f = 1;
                     const int64_t g = lhobvr::time_scale::GameFrameStart(&f);
                     const lhobvr::time_scale::StepInfo si = lhobvr::time_scale::LastStep();  // the step that started this frame
-                    fprintf(s_f, "%.3f,%d,%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%d,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f\n",
+                    // the eye camera built for the next frame, and the headset's own heading
+                    float v[16];
+                    lhobvr::tabletop::LastView(v);
+                    const lhobvr::xr_bridge::EyeTarget nx = lhobvr::xr_bridge::NextEye();
+                    const float qx = nx.quat[0], qy = nx.quat[1], qz = nx.quat[2], qw = nx.quat[3];
+                    const float hfx = -2.0f * (qx * qz + qw * qy), hfz = -(1.0f - 2.0f * (qx * qx + qy * qy));
+                    fprintf(s_f, "%.3f,%d,%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%d,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f,%.6f,%.5f,%.5f,%.5f,%.6f,%.6f\n",
                             p1.QuadPart * 1000.0 / qpf.QuadPart, s_cur.eye, s_cur.stereo ? 1 : 0, s_cur.second ? 1 : 0,
                             s_cur.displayNs / 1e6, f ? g * 1000.0 / f : 0.0, cam[12], cam[13], cam[14], chr[0], chr[1], chr[2],
                             si.byDisplay ? 1 : 0, si.dispStepMs, si.stepMs, si.clamped ? 1 : 0, si.aheadMs, si.applied,
-                            si.dispNs / 1e6, si.lastDispNs / 1e6);
+                            si.dispNs / 1e6, si.lastDispNs / 1e6, std::atan2(cam[8], cam[10]), v[12], v[13], v[14],
+                            std::atan2(v[8], v[10]), std::atan2(hfx, hfz));
                     if (++s_rows % 1440 == 0) fflush(s_f);
                 }
             }

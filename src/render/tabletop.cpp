@@ -145,6 +145,45 @@ float Second(const float a[3][3]) {
     }
     return std::sqrt(s);
 }
+// play.camera_turn_smoothing (BUG-015): the Hobbit's own camera turns with a
+// frame-to-frame wobble (seen with the mod's camera untouched). Flat that is a
+// pixel or two; in VR you sit inside the camera and the whole world wobbles.
+// An alpha-beta tracker follows the heading: steady turns pass without lag,
+// the wobble is ironed out, and a camera cut (big jump) snaps straight through.
+struct TurnFilter {
+    bool ok = false;
+    float yaw = 0.0f, rate = 0.0f;  // radians, radians per second
+    int64_t last = 0;
+};
+TurnFilter g_turnTrack;
+float WrapPi(float a) {
+    while (a > 3.14159265f) a -= 6.2831853f;
+    while (a < -3.14159265f) a += 6.2831853f;
+    return a;
+}
+float SmoothTurn(float measured, float strength) {
+    int64_t f = 1;
+    const int64_t now = time_scale::GameFrameStart(&f);
+    const float dt = g_turnTrack.ok && f > 0 ? static_cast<float>(static_cast<double>(now - g_turnTrack.last) / f) : 0.0f;
+    g_turnTrack.last = now;
+    if (strength <= 0.0f || !g_turnTrack.ok || dt <= 0.0f || dt > 0.1f) {
+        g_turnTrack.ok = true, g_turnTrack.yaw = measured, g_turnTrack.rate = 0.0f;
+        return measured;
+    }
+    const float predicted = WrapPi(g_turnTrack.yaw + g_turnTrack.rate * dt);
+    const float r = WrapPi(measured - predicted);
+    if (std::fabs(r) > 0.35f) {  // camera cut or snap: follow at once
+        g_turnTrack.yaw = measured, g_turnTrack.rate = 0.0f;
+        return measured;
+    }
+    const float s = strength > 0.95f ? 0.95f : strength;
+    const float alpha = 1.0f - 0.85f * s;              // 1 = raw, 0.19 = strongest
+    const float beta = alpha * alpha / (2.0f - alpha);  // critically damped pairing
+    g_turnTrack.yaw = WrapPi(predicted + alpha * r);
+    g_turnTrack.rate += beta * r / dt;
+    return g_turnTrack.yaw;
+}
+
 void NoteEyeShake(int e, const float* view, const table::Vec3& anchor, float yaw, const float* quat) {
     if (e < 0 || e > 1) return;
     ShakeStat& st = g_shake[e];
@@ -394,19 +433,22 @@ void OnPresent() {
         static bool s_pairAnchorOk = false;
         if (gameView && haveGame) {
             const float* cam = game;
+            static float s_pairTurn = 0.0f;
+            float camTurn = SmoothTurn(table::YawOf(game), static_cast<float>(cfg->GetFloat("play.camera_turn_smoothing")));
             if (sameMoment) {
                 const float dx = s_pairGame[12] - game[12], dy = s_pairGame[13] - game[13], dz = s_pairGame[14] - game[14];
                 const float fwd = s_pairGame[8] * game[8] + s_pairGame[9] * game[9] + s_pairGame[10] * game[10];
                 const bool same = s_pairGameOk && dx * dx + dy * dy + dz * dz < 0.25f && fwd > 0.995f;
-                if (!eye.second || !same) memcpy(s_pairGame, game, sizeof(s_pairGame));
+                if (!eye.second || !same) memcpy(s_pairGame, game, sizeof(s_pairGame)), s_pairTurn = camTurn;
                 s_pairGameOk = true;
                 cam = s_pairGame;
+                camTurn = s_pairTurn;
             }
             // play.view = game_camera: your head sits where the game camera is,
             // facing its heading; the horizon stays level (head pitch only)
-            table::EyeCamera(g_view, {cam[12], cam[13], cam[14]}, table::YawOf(cam),
+            table::EyeCamera(g_view, {cam[12], cam[13], cam[14]}, camTurn,
                              static_cast<float>(cfg->GetFloat("play.world_scale")), g_headRef, p, axes);
-            NoteEyeShake(eye.eye, g_view, {cam[12], cam[13], cam[14]}, table::YawOf(cam), eye.quat);
+            NoteEyeShake(eye.eye, g_view, {cam[12], cam[13], cam[14]}, camTurn, eye.quat);
             if (!std::isfinite(g_view[12])) {
                 static unsigned n = 0;
                 if (n++ < 5)
@@ -594,6 +636,12 @@ bool Adjust(float heightDeltaM, float turnDeltaDeg, float scaleFactor) {
     if (scaleFactor != 1.0f) a.scale = Clamp(a.scale * scaleFactor, kMinScale, kMaxScale, hit);
     ReleaseSRWLockExclusive(&g_lock);
     return hit;
+}
+
+void LastView(float out[16]) {
+    AcquireSRWLockShared(&g_lock);
+    memcpy(out, g_view, sizeof(g_view));
+    ReleaseSRWLockShared(&g_lock);
 }
 
 bool GameViewActive() {

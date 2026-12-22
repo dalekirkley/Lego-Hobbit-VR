@@ -58,6 +58,11 @@ bool FromThisMod(void* ret) {
 int64_t g_frameStart = 0;    // game time at the start of the current frame
 int64_t g_lastReal = 0;      // real QPC at the last frame boundary
 int64_t g_cap = INT64_MAX;   // even clock: game time stops here until the next frame starts
+// vr.freeze_clock_in_frame (BUG-015): on the even clock, game time stands at the
+// frame's start for the whole frame. Code that reads the clock part-way through
+// a frame (the camera's turning did) otherwise sees how long the frame has run
+// so far, which varies, and turns unevenly.
+bool g_freeze = false;
 double g_stepSec = 1.0 / 144.0;
 int64_t g_freq = 1;
 
@@ -76,8 +81,10 @@ void ApplyIfChanged() {
 // headset wait is at most 20 ms), so a loading screen waiting for time to pass
 // can never hang; after that it runs on, 50 ms behind.
 int64_t Paused(int64_t t) {
-    if (g_cap == INT64_MAX || t <= g_cap) return 0;
-    const int64_t over = t - g_cap, most = g_freq / 20;
+    if (g_cap == INT64_MAX) return 0;
+    const int64_t stop = g_freeze ? g_frameStart : g_cap;
+    if (t <= stop) return 0;
+    const int64_t over = t - stop, most = g_freq / 20;
     return over < most ? over : most;
 }
 
@@ -193,6 +200,7 @@ void SetNextDisplay(uint64_t displayNs, uint64_t minNextNs) {
 
 void FrameBoundary(bool even) {
     if (!g_installed) return;
+    const bool freeze = live_config::Get()->GetBool("vr.freeze_clock_in_frame");
     LARGE_INTEGER real;
     g_realQpc(&real);
     AcquireSRWLockExclusive(&g_lock);
@@ -263,12 +271,14 @@ void FrameBoundary(bool even) {
         g_frameStart = target;
         g_cap = byDisplay ? target + static_cast<int64_t>(g_dispMinNext / 1e9 * 0.95 * g_applied * g_freq)
                           : target + static_cast<int64_t>((g_stepSec + catchUp) * g_applied * g_freq);
+        g_freeze = freeze;
     } else {
         g_lastDispNs = 0;
         g_ahead = 0;
         if (g_cap != INT64_MAX && now < g_lastOut) g_hidden -= g_lastOut - now;  // leaving: no jump back
         g_frameStart = g_qpc.At(real.QuadPart) - g_hidden;
         g_cap = INT64_MAX;
+        g_freeze = false;
     }
     {   // what the game sees: shortest/longest time between frame starts, every 10 s
         static int64_t prev = 0, lo = INT64_MAX, hi = 0;

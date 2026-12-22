@@ -27,6 +27,8 @@ bool Active();     // override cameras this frame?
 bool Lens(float& fovV, float& hOverW);
 // Game-camera view (play.view = game_camera) is what the headset shows now.
 bool GameViewActive();
+// diagnostics.motion_trace: the eye camera built for the next frame (world matrix)
+void LastView(float out[16]);
 // The outside-view fade, adjusted in VR: window x factor, edge + delta. True
 // at a limit. Shows the values on screen for 3 s.
 bool AdjustFade(float windowFactor, float softDelta);

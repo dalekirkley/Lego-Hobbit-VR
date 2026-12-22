@@ -520,6 +520,22 @@
       "label": "While the headset shows the game and the game window is hidden, don't also send each picture to the monitor (Windows sometimes held the game 10-35 ms there: a stutter; BUG-015)",
       "stage": 2
     },
+    "play.camera_turn_smoothing": {
+      "type": "float",
+      "default": 0.9,
+      "min": 0.0,
+      "max": 0.95,
+      "section": "Play",
+      "label": "Smooths the game camera's turning in the game-camera view: the Hobbit's camera wobbles a little from frame to frame as it follows Bilbo, which VR makes very visible (0 = off; BUG-015)",
+      "stage": 2
+    },
+    "vr.freeze_clock_in_frame": {
+      "type": "bool",
+      "default": false,
+      "section": "VR",
+      "label": "Game time stands still for the whole of each 3D frame, so parts of the game that read the clock mid-frame (the camera's turning) step evenly (BUG-015)",
+      "stage": 2
+    },
     "vr.pair_wait_ms": {
       "type": "float",
       "default": 3.0,
