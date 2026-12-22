@@ -436,6 +436,45 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         const bool on = cfg->GetBool("vr.headset_clock") && nx.valid;
         lhobvr::time_scale::SetNextDisplay(on ? nx.displayNs : 0, on ? nx.minNextNs : 0);
     }
+    {   // diagnostics.motion_trace (BUG-015): one row per picture while the character moves
+        static FILE* s_f = nullptr;
+        static unsigned s_rows = 0;
+        static lhobvr::xr_bridge::EyeTarget s_cur;  // what this picture was drawn for
+        static float s_lastChr[3] = {};
+        float cam[16], chr[3];
+        if (cfg->GetBool("diagnostics.motion_trace") && s_rows < 60000 && lhobvr::camera_hook::MainCameraWorld(cam) &&
+            lhobvr::camera_hook::CharacterPos(chr)) {
+            const float dx = chr[0] - s_lastChr[0], dz = chr[2] - s_lastChr[2];
+            memcpy(s_lastChr, chr, sizeof(chr));
+            if (dx * dx + dz * dz > 1e-8f) {
+                if (!s_f) {
+                    wchar_t path[MAX_PATH];
+                    GetModuleFileNameW(nullptr, path, MAX_PATH);
+                    wchar_t* slash = wcsrchr(path, L'\\');
+                    if (slash) *slash = 0;
+                    SYSTEMTIME st;
+                    GetLocalTime(&st);
+                    wchar_t name[64];
+                    swprintf(name, 64, L"\\lhobvr-logs\\motion-%02d%02d%02d.csv", st.wHour, st.wMinute, st.wSecond);
+                    wcscat_s(path, name);
+                    if (_wfopen_s(&s_f, path, L"w") != 0) s_f = nullptr;
+                    if (s_f) {
+                        fprintf(s_f, "real_ms,eye,stereo,second,display_ms,game_ms,cam_x,cam_y,cam_z,chr_x,chr_y,chr_z\n");
+                        LOG_I("motion_trace: writing one row per picture while the character moves (diagnostics.motion_trace)");
+                    }
+                }
+                if (s_f) {
+                    int64_t f = 1;
+                    const int64_t g = lhobvr::time_scale::GameFrameStart(&f);
+                    fprintf(s_f, "%.3f,%d,%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n",
+                            p1.QuadPart * 1000.0 / qpf.QuadPart, s_cur.eye, s_cur.stereo ? 1 : 0, s_cur.second ? 1 : 0,
+                            s_cur.displayNs / 1e6, f ? g * 1000.0 / f : 0.0, cam[12], cam[13], cam[14], chr[0], chr[1], chr[2]);
+                    if (++s_rows % 1440 == 0) fflush(s_f);
+                }
+            }
+        }
+        s_cur = lhobvr::xr_bridge::NextEye();
+    }
     lhobvr::time_scale::FrameBoundary(cfg->GetBool("vr.even_frame_clock") && lhobvr::xr_bridge::HeadsetPaced());
     QueryPerformanceCounter(&p2);
     lhobvr::hitch_probe::NotePresent((p1.QuadPart - p0.QuadPart) * 1000.0 / qpf.QuadPart,

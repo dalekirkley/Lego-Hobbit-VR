@@ -159,6 +159,13 @@
       "label": "Smooth cutscenes: the game times cutscenes by how far its sound has played, which moves in 10 ms jumps; the game gets a smooth value instead (BUG-015; VR Options page 1: Smooth Cutscenes)",
       "stage": 2
     },
+    "diagnostics.motion_trace": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "While the character moves, write each picture's eye, headset moment, game time, camera and character position to lhobvr-logs\\motion-*.csv (BUG-015)",
+      "stage": 2
+    },
     "diagnostics.slow_frame_sampler": {
       "type": "bool",
       "default": true,
