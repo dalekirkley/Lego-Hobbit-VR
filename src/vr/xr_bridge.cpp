@@ -566,8 +566,11 @@ DWORD WINAPI CopyWorker(void*) {
             --g_qCount;
             LeaveCriticalSection(&g_qLock);
 
+            LARGE_INTEGER r0, r1;
+            QueryPerformanceCounter(&r0);
             const bool ok = job.uploadOnly ? UploadReadback(job.buf, job.slot, job.both, job.eye)
                                            : FinishReadback(job.buf, job.slot, job.both, job.eye);
+            QueryPerformanceCounter(&r1);
             LARGE_INTEGER p0, p1;
             QueryPerformanceCounter(&p0);
             if (job.uploadOnly && g_exQuery) {
@@ -592,6 +595,19 @@ DWORD WINAPI CopyWorker(void*) {
                     while (g_exQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) Sleep(0);
                 }
                 QueryPerformanceCounter(&p1);
+            }
+            {   // diagnostics.handoff_spikes (BUG-015): when did the hand-off wait, and how long
+                static DWORD minute = 0;
+                static int logged = 0;
+                const double rd = QpcMs(r0, r1), gw = QpcMs(p0, p1);
+                if ((rd > 8.0 || gw > 8.0) && live_config::Get()->GetBool("diagnostics.handoff_spikes")) {
+                    const DWORD t = GetTickCount();
+                    if (t - minute > 60000) minute = t, logged = 0;
+                    if (logged++ < 120)
+                        LOG_I("handoff: spike - picture %s %.1f ms, waiting for the GPU %.1f ms (frame %llu, %s)",
+                              job.uploadOnly ? "upload" : "readback", rd, gw, static_cast<unsigned long long>(job.frameId),
+                              job.both ? "flat" : "3D");
+                }
             }
             g_partMs[3] += QpcMs(p0, p1) * 2.0;
             g_split[2] += QpcMs(p0, p1);

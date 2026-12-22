@@ -1,0 +1,31 @@
+--- a/src/host64/ipc_bridge.cpp
++++ b/src/host64/ipc_bridge.cpp
+@@ -469,6 +469,17 @@
+         copyStats_.copyMaxUs = (std::max)(copyStats_.copyMaxUs, us(tOpen, tCopy));
+         copyStats_.stampMaxUs = (std::max)(copyStats_.stampMaxUs, us(tCopy, tStamp));
+         copyStats_.flushMaxUs = (std::max)(copyStats_.flushMaxUs, us(tStamp, tEnd));
++        // LEGO Hobbit VR (patch 0014, BUG-015): log each slow copy with its time
++        const std::uint64_t total = us(copyStart, tEnd);
++        const auto nowMin = std::chrono::duration_cast<std::chrono::minutes>(tEnd.time_since_epoch()).count();
++        if (nowMin != spikeMinute_) spikeMinute_ = nowMin, spikeLogged_ = 0;
++        if (total > 8000 && spikeLogged_ < 120) {
++            ++spikeLogged_;
++            std::ostringstream m;
++            m << "frame=" << frameId << " total_us=" << total << " open_us=" << us(copyStart, tOpen)
++              << " copy_us=" << us(tOpen, tCopy) << " stamp_us=" << us(tCopy, tStamp) << " flush_us=" << us(tStamp, tEnd);
++            log_("INFO", "lhobvr_copy_spike", m.str());
++        }
+     }
+ 
+     const auto copyMicroseconds =
+--- a/src/host64/ipc_bridge.h
++++ b/src/host64/ipc_bridge.h
+@@ -124,6 +124,8 @@
+     // top-left pixel with the pair's frame number; read back a few frames later
+     // and compared, per eye and slot, to catch an eye showing an older picture.
+     static constexpr int kStampRing = 4;
++    int spikeLogged_ = 0;  // LEGO Hobbit VR (patch 0014)
++    long long spikeMinute_ = 0;
+     Microsoft::WRL::ComPtr<ID3D11Texture2D> stampTex_[2][kStampRing];
+     std::uint64_t stampExpect_[kStampRing]{};
+     std::uint32_t stampSlot_[kStampRing]{};
