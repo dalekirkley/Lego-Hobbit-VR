@@ -80,7 +80,7 @@ uint64_t g_lastDone = 0;   // newest request id already handed to the host
 std::atomic<bool> g_wantStereo{false};
 
 // stats
-uint64_t g_pairs = 0, g_monoFrames = 0, g_dropped = 0, g_waitTimeouts = 0;
+uint64_t g_pairs = 0, g_monoFrames = 0, g_dropped = 0, g_waitTimeouts = 0, g_staleWakes = 0, g_noTarget = 0;
 double g_copyMsSum = 0, g_copyMsMax = 0, g_partMs[4] = {};
 double g_gameMs = 0, g_waitMs = 0, g_bridgeMs = 0;  // per 10 s window: outside OnPresent, waiting for the headset, inside
 uint64_t g_presents = 0;
@@ -831,11 +831,33 @@ bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
     }
     LARGE_INTEGER w0, w1;
     QueryPerformanceCounter(&w0);
-    if (WaitForSingleObject(g_requestEvent, kRequestWaitMs) != WAIT_OBJECT_0) ++g_waitTimeouts;
+    bool ok;
+    if (live_config::Get()->GetBool("vr.wait_for_new_request")) {
+        // BUG-015: the wake-up signal can be left over from an earlier request, so a
+        // wake-up does not mean a new request exists. Waking early drew a hidden
+        // frame with no headset moment, and the game clock ran ~7 ms ahead for it:
+        // the camera's extra step 1-2 times a second. Keep waiting (same 20 ms limit).
+        const DWORD start = time_scale::RealTicks();
+        const DWORD w = WaitForSingleObject(g_requestEvent, kRequestWaitMs);
+        ok = ReadRequest(out);
+        if (!(ok && out.frameId != finishedId)) {
+            if (w == WAIT_OBJECT_0) ++g_staleWakes;
+            // the signal is used up: look for the request itself until the limit
+            while (time_scale::RealTicks() - start < kRequestWaitMs) {
+                Sleep(0);
+                ok = ReadRequest(out);
+                if (ok && out.frameId != finishedId) break;
+            }
+            if (!(ok && out.frameId != finishedId)) ++g_waitTimeouts;
+        }
+    } else {
+        if (WaitForSingleObject(g_requestEvent, kRequestWaitMs) != WAIT_OBJECT_0) ++g_waitTimeouts;
+        ok = ReadRequest(out);
+    }
     QueryPerformanceCounter(&w1);
     g_waitMs += QpcMs(w0, w1);
     g_lastWaitOne += QpcMs(w0, w1);
-    return ReadRequest(out);
+    return ok;
 }
 
 void LogStats() {
@@ -843,10 +865,11 @@ void LogStats() {
     const DWORD now = time_scale::RealTicks();
     if (now - last < 10000) return;
     last = now;
-    LOG_I("xr_bridge: host=%s stereo_pairs=%llu flat_frames=%llu dropped=%llu wait_timeouts=%llu copy_avg=%.2fms copy_max=%.2fms (unused %.2f collect %.2f upload %.2f publish %.2f)",
+    LOG_I("xr_bridge: host=%s stereo_pairs=%llu flat_frames=%llu dropped=%llu wait_timeouts=%llu stale_wakes=%llu no_target_frames=%llu copy_avg=%.2fms copy_max=%.2fms (unused %.2f collect %.2f upload %.2f publish %.2f)",
           HostReady() ? "connected" : "waiting", static_cast<unsigned long long>(g_pairs),
           static_cast<unsigned long long>(g_monoFrames), static_cast<unsigned long long>(g_dropped),
-          static_cast<unsigned long long>(g_waitTimeouts), g_copySamples ? g_copyMsSum / g_copySamples : 0.0, g_copyMsMax,
+          static_cast<unsigned long long>(g_waitTimeouts), static_cast<unsigned long long>(g_staleWakes),
+          static_cast<unsigned long long>(g_noTarget), g_copySamples ? g_copyMsSum / g_copySamples : 0.0, g_copyMsMax,
           g_copySamples ? g_partMs[0] / g_copySamples : 0.0, g_copySamples ? g_partMs[1] / g_copySamples : 0.0,
           g_copySamples ? g_partMs[2] / g_copySamples : 0.0, g_copySamples ? g_partMs[3] / g_copySamples : 0.0);
     for (double& p : g_partMs) p = 0;
@@ -1113,8 +1136,10 @@ void OnPresent(IDirect3DDevice9* game) {
             }
             SetNext(Kind::Stereo, first, req, movie);
         }
-        else
+        else {
+            ++g_noTarget;  // a frame drawn with no headset moment (hidden; the game clock still steps)
             SetNext(Kind::None, 0, {});
+        }
         return;
     }
     // flat screen (menus, loading, cutscene screen). vr.flat_pace (default on):

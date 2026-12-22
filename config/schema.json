@@ -527,6 +527,13 @@
       "label": "Take turns on the graphics card: the headset program lets the game start its next picture only after handing over its own work, so it never waits behind the game and misses a headset frame (BUG-015; needs game restart)",
       "stage": 2
     },
+    "vr.wait_for_new_request": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "After the right eye, keep waiting until the headset program's next frame really exists (a leftover wake-up made the game draw a hidden extra frame and the camera jump a step, 1-2 times a second; BUG-015)",
+      "stage": 2
+    },
     "vr.display_step_account": {
       "type": "bool",
       "default": true,
