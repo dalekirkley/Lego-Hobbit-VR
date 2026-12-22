@@ -733,6 +733,13 @@
       "label": "Test: table running but the game draws from its own camera (BUG-010)",
       "stage": 2
     },
+    "table.gameplay_screen": {
+      "type": "bool",
+      "default": false,
+      "section": "Table",
+      "label": "Test: gameplay also on the flat 16:9 screen, one picture per headset frame like the cutscenes, instead of 3D (BUG-015)",
+      "stage": 2
+    },
     "table.event_screen": {
       "type": "bool",
       "default": true,

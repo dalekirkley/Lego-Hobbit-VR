@@ -10,7 +10,7 @@ Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) buil
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
 🐞 Open bugs   BUG-013 (judder; fix 2 installed: buffer copies) · BUG-014 (depth mismatch while moving; fix installed) · BUG-012 (cinema-screen flicks; fix 2 installed) · BUG-010 (curved screen; fixed, one more check) · BUG-005 / BUG-008 (need your check) · BUG-004 (sev-3) · BUG-006 (sev-4)
-▶ Next   You: walk Bilbo a minute; is the judder better, and is fpsVR core 1 still at 100%? (BUG-015). Me: chase the core if it is.
+▶ Next   You: VR Options > HUD And Controls > Flat Gameplay Test On, walk Bilbo a minute; smooth or not? (BUG-015). Me: fix the 3D path or the shared path, depending on the answer.
 
 ---
 

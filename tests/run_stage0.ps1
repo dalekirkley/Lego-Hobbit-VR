@@ -1,19 +1,31 @@
 # Stage 0 no-headset test suite.
 # Runs the stand-in game (d3d9_harness.exe) against our d3d9.dll in several
 # situations and checks the outcome + log. Exit code 0 = all green.
-# Usage: powershell -File tests\run_stage0.ps1 [-BinDir build\bin\Release]
-param([string]$BinDir = "$PSScriptRoot\..\build\bin\Release")
+# Usage: powershell -File tests\run_stage0.ps1 [-BinDir build\bin\Release] [-Part 1 -Parts 3]
+# With -Parts N, runs every Nth scenario in its own copy of the folder, so the
+# parts can run at the same time. All parts 1..N together are the whole suite.
+param([string]$BinDir = "$PSScriptRoot\..\build\bin\Release", [int]$Part = 1, [int]$Parts = 1)
 $ErrorActionPreference = 'Stop'
 $BinDir = (Resolve-Path $BinDir).Path
+if ($Part -lt 1 -or $Part -gt $Parts) { throw "-Part must be 1..$Parts" }
+if ($Parts -gt 1) {
+    $own = Join-Path (Split-Path $BinDir) "stage0-part$Part"
+    New-Item -ItemType Directory -Force $own | Out-Null
+    Copy-Item (Join-Path $BinDir 'd3d9.dll'), (Join-Path $BinDir 'd3d9_harness.exe') $own -Force
+    $BinDir = $own
+}
 $harness = Join-Path $BinDir 'd3d9_harness.exe'
 $ini = Join-Path $BinDir 'lhobvr.ini'
 $log = Join-Path $BinDir 'lhobvr.log'
 $safe = Join-Path $BinDir 'lhobvr_safe_mode'
-$script:fails = 0
+$script:fails = 0; $script:seen = 0; $script:ran = 0
 
 function Invoke-Scenario {
     param([string]$Name, [AllowNull()][object]$IniText, [switch]$SafeFile, [double]$Seconds = 1.5,
           [switch]$HotReload, [switch]$Immediate, [hashtable]$Expect, [string[]]$LogMust = @(), [string[]]$LogMustNot = @())
+    $script:seen++
+    if (($script:seen - 1) % $Parts -ne $Part - 1) { return }
+    $script:ran++
     Remove-Item $ini, $log, $safe -ErrorAction SilentlyContinue
     if ($null -ne $IniText) { Set-Content -Path $ini -Value $IniText -Encoding ascii }
     if ($SafeFile) { New-Item -ItemType File $safe | Out-Null }
@@ -82,4 +94,5 @@ Invoke-Scenario 'render.no_vsync wins over render.flat_vsync' -IniText "$allow`n
     -Expect @{ active = 1; interval = 'immediate' } -LogMust @('render.no_vsync: interval 0x1 -> immediate')
 
 Remove-Item $ini, $log, $safe, (Join-Path $BinDir 'lhobvr-test-profile') -Recurse -ErrorAction SilentlyContinue
+Write-Output "part $Part of ${Parts}: ran $script:ran of $script:seen scenarios"
 if ($script:fails) { Write-Output "STAGE 0 SUITE: $script:fails FAILED"; exit 1 } else { Write-Output 'STAGE 0 SUITE: ALL GREEN'; exit 0 }

@@ -80,7 +80,7 @@ enum Row {
 constexpr int kMaxPageLines = 8;
 constexpr Row kPages[2][kMaxPageLines] = {
     {kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowSmooth, kRowMore, kRowBack},
-    // BUG-015: Smooth Turning took Reset All's place here (Reset All stays in the hold-View list)
+    // BUG-015 test: Flat Gameplay took Reset All's place here (Reset All stays in the hold-View list)
     {kRowHud, kRowHudDist, kRowHudSize, kRowHand, kRowArea, kRowSame, kRowClock, kRowBack},
 };
 constexpr int kPageCount[2] = {8, 8};
@@ -194,7 +194,7 @@ void ResetAll() {
     g_dirty = false;
     const bool ok = live_config::ResetToDefaults({"play.view", "cutscene.screen_3d", "cutscene.screen_3d_strength",
                                                   "hud.panel", "hud.panel_show", "hud.panel_distance", "hud.panel_width",
-                                                  "input.dominant_hand", "play.return_to_area", "vr.pair_same_moment", "cutscene.smooth_audio_clock", "play.camera_turn_smoothing"});
+                                                  "input.dominant_hand", "play.return_to_area", "vr.pair_same_moment", "cutscene.smooth_audio_clock", "table.gameplay_screen"});
     LOG_I("vr_options: all rows reset to defaults%s", ok ? "" : " - FAILED to write lhobvr.ini");
 }
 
@@ -238,10 +238,10 @@ void Change(int row, int dir) {
         const bool on = !live_config::Get()->GetBool("vr.pair_same_moment");
         live_config::Save({{"vr.pair_same_moment", on ? "true" : "false"}});
         LOG_I("vr_options: eyes same moment %s", on ? "on" : "off");
-    } else if (row == kRowClock) {  // play.camera_turn_smoothing (BUG-015): the game camera's turning wobble
-        const bool on = live_config::Get()->GetFloat("play.camera_turn_smoothing") <= 0.0;
-        live_config::Save({{"play.camera_turn_smoothing", on ? "0.90" : "0.00"}});
-        LOG_I("vr_options: smooth turning %s", on ? "on" : "off");
+    } else if (row == kRowClock) {  // table.gameplay_screen (BUG-015 test): gameplay on the flat screen
+        const bool on = !live_config::Get()->GetBool("table.gameplay_screen");
+        live_config::Save({{"table.gameplay_screen", on ? "true" : "false"}});
+        LOG_I("vr_options: flat gameplay test %s", on ? "on (gameplay on the flat screen, one picture per headset frame)" : "off (3D)");
     } else if (row == kRowSmooth) {  // cutscene.smooth_audio_clock (BUG-015)
         const bool on = !live_config::Get()->GetBool("cutscene.smooth_audio_clock");
         live_config::Save({{"cutscene.smooth_audio_clock", on ? "true" : "false"}});
@@ -275,7 +275,7 @@ void BuildRows() {
     snprintf(g_text[kRowHand], sizeof(g_text[0]), "Main Hand  %s", LeftHand() ? "Left" : "Right");
     snprintf(g_text[kRowArea], sizeof(g_text[0]), "Return To Play Area  %s", cfg->GetBool("play.return_to_area") ? "On" : "Off");
     snprintf(g_text[kRowSmooth], sizeof(g_text[0]), "Smooth Cutscenes  %s", cfg->GetBool("cutscene.smooth_audio_clock") ? "On" : "Off");
-    snprintf(g_text[kRowClock], sizeof(g_text[0]), "Smooth Turning  %s", cfg->GetFloat("play.camera_turn_smoothing") > 0.0 ? "On" : "Off");
+    snprintf(g_text[kRowClock], sizeof(g_text[0]), "Flat Gameplay Test  %s", cfg->GetBool("table.gameplay_screen") ? "On" : "Off");
     snprintf(g_text[kRowSame], sizeof(g_text[0]), "Eyes Same Moment  %s", cfg->GetBool("vr.pair_same_moment") ? "On" : "Off");
     snprintf(g_text[kRowReset], sizeof(g_text[0]), "%s", g_reset == Reset::kAsk ? "Press A Again To Reset" :
              g_reset == Reset::kDone ? "Reset Done" : "Reset To Defaults");

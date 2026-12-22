@@ -341,7 +341,10 @@ void OnPresent() {
     const bool event = cfg->GetBool("table.event_screen") && gameHolds && (fewCams || s_heldS >= 0.8f || startRecent);
     const bool story = camera_hook::InCutscene();
     const bool cauldron = camera_hook::InCauldron();
-    const bool screen = want && cfg->GetBool("table.cutscene_screen") && (story || event);
+    // table.gameplay_screen (BUG-015 test): gameplay on the flat screen too, one
+    // picture per headset frame like the (smooth) cutscenes, instead of 3D pairs
+    const bool flatPlay = cfg->GetBool("table.gameplay_screen");
+    const bool screen = want && (flatPlay || (cfg->GetBool("table.cutscene_screen") && (story || event)));
     static bool s_screen = false;
     if (screen != s_screen) {
         s_screen = screen;
