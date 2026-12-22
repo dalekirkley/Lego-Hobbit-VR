@@ -520,6 +520,15 @@
       "label": "While the headset shows the game and the game window is hidden, don't also send each picture to the monitor (Windows sometimes held the game 10-35 ms there: a stutter; BUG-015)",
       "stage": 2
     },
+    "vr.pair_wait_ms": {
+      "type": "float",
+      "default": 3.0,
+      "min": 0.0,
+      "max": 6.0,
+      "section": "VR",
+      "label": "How long the headset program waits for a pair of pictures that is a moment late before showing the previous pair again (a repeat makes the camera stall and jump; 0 = never wait; BUG-015; needs game restart)",
+      "stage": 2
+    },
     "vr.request_after_submit": {
       "type": "bool",
       "default": true,

@@ -1,0 +1,132 @@
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -129,6 +129,15 @@
+             }
+             continue;
+         }
++        if (argument == "--pair-wait-us") {  // LEGO Hobbit VR (patch 0016)
++            if (++index >= argc) {
++                std::fprintf(stderr, "--pair-wait-us needs a number.\n");
++                return 2;
++            }
++            const long value = std::strtol(argv[index], nullptr, 10);
++            options.pairWaitUs = value > 0 && value <= 8000 ? static_cast<std::uint32_t>(value) : 0U;
++            continue;
++        }
+         if (argument == "--request-after-submit") {  // LEGO Hobbit VR (patch 0015)
+             options.requestAfterSubmit = true;
+             continue;
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1228,6 +1228,29 @@
+                     } else {
+                         ipcBridge_->PublishRenderRequest(request);
+                     }
++                    // LEGO Hobbit VR (patch 0016, BUG-015): the pair drawn for the
++                    // last request is due now. If it is a moment late, wait for it
++                    // (bounded) instead of showing the old pair twice: a repeat
++                    // stalls the camera's motion and then jumps it.
++                    const std::uint64_t due = requestFrameId_ > 1 ? requestFrameId_ - 1 : 0;
++                    if (options_.pairWaitUs != 0 && due != 0 && ipcBridge_->LatestFrameId() < due &&
++                        ipcBridge_->LatestFrameId() != 0 && !ipcBridge_->PairReadyAtLeast(due)) {
++                        const auto waitStart = SteadyClock::now();
++                        bool arrived = false;
++                        while (MicrosecondsSince(waitStart) < options_.pairWaitUs) {
++                            if (ipcBridge_->PairReadyAtLeast(due)) {
++                                arrived = true;
++                                break;
++                            }
++                            YieldProcessor();
++                        }
++                        const std::uint64_t waited = MicrosecondsSince(waitStart);
++                        ++pairWaits_;
++                        pairWaitTotalUs_ += waited;
++                        if (arrived) {
++                            ++pairWaitsArrived_;
++                        }
++                    }
+                     ipcBridge_->ConsumeLatestPair();
+                 }
+                 const RenderPoseSample* imagePose = nullptr;
+@@ -1613,6 +1636,8 @@
+                 << " xr_fps=" << xrFps
+                 << " game_fps=" << gameFps
+                 << " reused=" << reusedFrames_
++                << " pair_waits=" << pairWaits_ << " pair_arrived=" << pairWaitsArrived_
++                << " pair_wait_avg_us=" << (pairWaits_ ? pairWaitTotalUs_ / pairWaits_ : 0)
+                 << " image_age_avg_frames="
+                 << average(imageAgeTotalFrames_, imageAgeSamples_)
+                 << " image_age_max_frames=" << imageAgeMaxFrames_
+@@ -1649,6 +1674,7 @@
+                 << " handles=" << CurrentHandleCount();
+         logger_.Write("INFO", "perf_frame", message.str());
+         reusedFrames_ = 0;
++        pairWaits_ = pairWaitsArrived_ = pairWaitTotalUs_ = 0;
+         imageAgeSamples_ = 0;
+         imageAgeTotalFrames_ = 0;
+         imageAgeMaxFrames_ = 0;
+@@ -1701,7 +1727,8 @@
+                             << configuration.recommendedImageRectHeight << " supersampling=" << ss
+                             << " eye=" << width << "x" << height << " max="
+                             << configuration.maxImageRectWidth << "x" << configuration.maxImageRectHeight
+-                            << " request_after_submit=" << (options_.requestAfterSubmit ? 1 : 0);
++                            << " request_after_submit=" << (options_.requestAfterSubmit ? 1 : 0)
++                            << " pair_wait_us=" << options_.pairWaitUs;
+                 logger_.Write("INFO", "lhobvr_eye_size", sizeMessage.str());
+                 WriteEyeSizeFile(configuration.recommendedImageRectWidth,
+                                  configuration.recommendedImageRectHeight, width, height);
+@@ -2385,6 +2412,7 @@
+     std::chrono::steady_clock::time_point perfWindowStart_{
+         std::chrono::steady_clock::now()};
+     std::uint64_t reusedFrames_{0};
++    std::uint64_t pairWaits_{0}, pairWaitsArrived_{0}, pairWaitTotalUs_{0};  // patch 0016
+     std::uint64_t imageAgeSamples_{0};
+     std::uint64_t imageAgeTotalFrames_{0};
+     std::uint64_t imageAgeMaxFrames_{0};
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -18,6 +18,9 @@
+     // LEGO Hobbit VR (patch 0015, BUG-015): tell the game to start its next
+     // picture only after this frame's own GPU work is handed to the driver
+     bool requestAfterSubmit{false};
++    // LEGO Hobbit VR (patch 0016, BUG-015): wait up to this long for the pair
++    // that is due before showing the previous one again (0 = never wait)
++    std::uint32_t pairWaitUs{0};
+ };
+ 
+ int RunOpenXrHost(const OpenXrHostOptions& options);
+--- a/src/host64/ipc_bridge.cpp
++++ b/src/host64/ipc_bridge.cpp
+@@ -370,6 +370,21 @@
+     return false;
+ }
+ 
++bool IpcBridge::PairReadyAtLeast(std::uint64_t minFrameId) const noexcept {
++    if (shared_ == nullptr) {
++        return false;
++    }
++    for (std::uint32_t index = 0; index < FEARVR_SLOTS_PER_EYE; ++index) {
++        const volatile FearVrSlot& left = shared_->slot[FEARVR_EYE_LEFT][index];
++        const volatile FearVrSlot& right = shared_->slot[FEARVR_EYE_RIGHT][index];
++        if (left.state == FEARVR_SLOT_READY && right.state == FEARVR_SLOT_READY &&
++            left.frameId >= minFrameId && left.frameId == right.frameId) {
++            return true;
++        }
++    }
++    return false;
++}
++
+ bool IpcBridge::ConsumeLatestPair() {
+     if (shared_ == nullptr || !gameConnected_ ||
+         (shared_->bridgeFlags & FEARVR_BF_ADAPTER_MATCH) == 0 ||
+--- a/src/host64/ipc_bridge.h
++++ b/src/host64/ipc_bridge.h
+@@ -42,6 +42,8 @@
+     void PublishInputState(const FearVrInputState& input);
+     bool ConsumeHapticRequest(FearVrHapticRequest& request);
+     bool ConsumeLatestPair();
++    // LEGO Hobbit VR (patch 0016): a finished pair of at least this frame is waiting
++    [[nodiscard]] bool PairReadyAtLeast(std::uint64_t minFrameId) const noexcept;
+ 
+     [[nodiscard]] bool Enabled() const noexcept;
+     [[nodiscard]] bool GameConnected() const noexcept;

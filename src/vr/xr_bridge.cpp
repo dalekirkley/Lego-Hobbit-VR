@@ -261,8 +261,11 @@ bool LaunchHost() {
     // vr.request_after_submit (BUG-015): the headset program starts the game's next
     // picture only after handing its own GPU work over, so the two don't collide
     const bool late = live_config::Get()->GetBool("vr.request_after_submit");
-    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f%ls --log-dir \"%ls\"",
-             exe.c_str(), static_cast<unsigned long long>(g_session), ss, late ? L" --request-after-submit" : L"", logs.c_str());
+    // vr.pair_wait_ms (BUG-015): the headset program waits this long for a pair
+    // that is a moment late, instead of showing the previous pair again
+    const int pairWaitUs = static_cast<int>(live_config::Get()->GetFloat("vr.pair_wait_ms") * 1000.0 + 0.5);
+    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f%ls --pair-wait-us %d --log-dir \"%ls\"",
+             exe.c_str(), static_cast<unsigned long long>(g_session), ss, late ? L" --request-after-submit" : L"", pairWaitUs, logs.c_str());
     // vr.own_steamvr_identity: without the game's Steam app id in its
     // environment, SteamVR files the headset program under its own entry
     // (named by its OpenXR application name, "LEGO The Hobbit") instead of the
