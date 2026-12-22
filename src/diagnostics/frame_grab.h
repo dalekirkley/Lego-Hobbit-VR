@@ -11,6 +11,11 @@ namespace lhobvr::frame_grab {
 // after (trigger file `lhobvr_shot_marked`: the picture as the player sees it).
 void OnPresent(IDirect3DDevice9* device, bool marked = false);
 
+// dev.burst_capture: trigger file `lhobvr_burst` records the next 240 presented
+// pictures (small, grey) with the clock and camera of each to `lhobvr_burst.raw`,
+// to measure whether the picture itself moves evenly (BUG-015). Call every Present.
+void Burst(IDirect3DDevice9* device);
+
 // Writes a BGRA/BGRX surface (rows `pitch` bytes apart) as a top-down BMP.
 bool WriteBmp(const wchar_t* path, const void* pixels, int width, int height, int pitch);
 

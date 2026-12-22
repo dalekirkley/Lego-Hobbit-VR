@@ -138,6 +138,13 @@
       "label": "Log stutters",
       "stage": 2
     },
+    "dev.burst_capture": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Trigger file lhobvr_burst records 240 small pictures in a row, to measure movement (BUG-015)",
+      "stage": 2
+    },
     "dev.fake_headset": {
       "type": "bool",
       "default": false,
@@ -738,6 +745,13 @@
       "default": false,
       "section": "Table",
       "label": "Test: gameplay also on the flat 16:9 screen, one picture per headset frame like the cutscenes, instead of 3D (BUG-015)",
+      "stage": 2
+    },
+    "table.motion_bars": {
+      "type": "bool",
+      "default": true,
+      "section": "Table",
+      "label": "Test: two rows of moving bars in the flat gameplay test picture (BUG-015)",
       "stage": 2
     },
     "table.event_screen": {

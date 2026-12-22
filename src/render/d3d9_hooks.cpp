@@ -40,6 +40,7 @@
 #include "ui/vr_options.h"
 #include "render/tabletop.h"
 #include <cmath>
+#include "render/motion_bars.h"
 #include "render/vignette.h"
 #include "render/viewports.h"
 #include "vr/xr_bridge.h"
@@ -366,7 +367,9 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhobvr::vignette::OnPresent(dev);    // comfort vignette, before the shot and the eye copy (Harry Potter)
     lhobvr::load_cap::OnPresent();       // perf.no_loading_cap, live
     lhobvr::osd::OnPresent(dev);         // view-window readout (Harry Potter)
+    lhobvr::motion_bars::OnPresent(dev); // table.motion_bars (BUG-015 test)
     lhobvr::vr_options::OnPresent(dev);  // VR Options rows while open (hold View)
+    if (cfg->GetBool("dev.burst_capture")) lhobvr::frame_grab::Burst(dev);
     lhobvr::frame_grab::OnPresent(dev);  // before the marker: a clean picture of the game
     lhobvr::xr_bridge::OnPresent(dev);   // this frame's picture -> the headset (before the marker)
     lhobvr::hud_panel::OnPresent();      // hand the HUD picture of a published pair to the headset program
