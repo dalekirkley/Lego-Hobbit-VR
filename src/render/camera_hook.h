@@ -36,6 +36,7 @@ bool InIntro();
 bool FrontEnd();
 bool CharacterPos(float out[3]);  // active character's feet (exe+0x10C2310); false in the front end            // no active character yet (logos to the first play)
 bool NonInteractive();      // logos, intro, pause, front end
+bool MapOpen();  // the map screen (Back / View Map in the pause menu) is open
 unsigned EyeCamerasLastFrame();  // records given a headset eye's camera last frame
 unsigned CameraThread();         // thread id that builds camera records (0 = none yet)
 void OnPresent();           // once per frame, from Present

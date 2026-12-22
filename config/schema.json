@@ -761,6 +761,13 @@
       "label": "Test: table running but the game draws from its own camera (BUG-010)",
       "stage": 2
     },
+    "table.map_screen": {
+      "type": "bool",
+      "default": true,
+      "section": "Table",
+      "label": "The game's map opens on the flat 16:9 screen, like the pause menu (BUG-021)",
+      "stage": 2
+    },
     "table.gameplay_screen": {
       "type": "bool",
       "default": false,

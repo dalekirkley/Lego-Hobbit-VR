@@ -414,6 +414,25 @@ bool NonInteractive() {
     const unsigned r = g_stableRecords.load();
     return (r != 0 && r <= 19) || FrontEnd();
 }
+// The game's map screen, a cHubMap object per player (BUG-021). The shared map
+// data (cHubMapShared, pointer at exe+0x167BC20) holds them at +0x1850/+0x1854;
+// +0xBC is 1 while that map is open. Found by comparing memory with the map open
+// and closed, 2026-12-22. The class pointer is checked before it is believed.
+bool MapOpen() {
+    if (!g_base || !entry::KnownBuild()) return false;
+    __try {
+        const uintptr_t shared = *reinterpret_cast<const uintptr_t*>(g_base + 0x167BC20);
+        if (!shared || *reinterpret_cast<const uintptr_t*>(shared) != g_base + 0xE33B2C) return false;
+        for (int i = 0; i < 2; ++i) {
+            const uintptr_t map = *reinterpret_cast<const uintptr_t*>(shared + 0x1850 + 4 * i);
+            if (map && *reinterpret_cast<const uintptr_t*>(map) == g_base + 0xE227D4 &&
+                *reinterpret_cast<const int*>(map + 0xBC) == 1)
+                return true;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return false;
+}
 unsigned CamerasLastFrame() { return g_camCountLast.load(); }
 
 bool MainCameraWorld(float out[16]) {

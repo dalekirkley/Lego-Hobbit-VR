@@ -299,7 +299,7 @@ void OnPresent() {
     if (want && haveGame && g_anchorValid) {
         // table.align_to_game_camera: snap the heading to the game camera's once it
         // settles after a new area / cutscene start or end / cutscene camera cut
-        const bool gameHasControl = camera_hook::NonInteractive();
+        const bool gameHasControl = camera_hook::NonInteractive() || camera_hook::MapOpen();
         if (g_align.init && gameHasControl != g_align.nonInteractive)
             LOG_I("tabletop: %s (cameras/frame %u)", gameHasControl ? "the game has control (cutscene/menu)" : "the player has control",
                   camera_hook::StableCameras());
@@ -344,11 +344,14 @@ void OnPresent() {
     // table.gameplay_screen (BUG-015 test): gameplay on the flat screen too, one
     // picture per headset frame like the (smooth) cutscenes, instead of 3D pairs
     const bool flatPlay = cfg->GetBool("table.gameplay_screen");
-    const bool screen = want && (flatPlay || (cfg->GetBool("table.cutscene_screen") && (story || event)));
+    // table.map_screen (BUG-021): the map is drawn for a 16:9 picture; in 3D the
+    // headset's wide view showed the desk and the map beyond its frame
+    const bool map = cfg->GetBool("table.map_screen") && camera_hook::MapOpen();
+    const bool screen = want && (flatPlay || map || (cfg->GetBool("table.cutscene_screen") && (story || event)));
     static bool s_screen = false;
     if (screen != s_screen) {
         s_screen = screen;
-        LOG_I("tabletop: %s", screen ? (story ? "cutscene - shown on the flat 16:9 screen"
+        LOG_I("tabletop: %s", screen ? (map ? "map - shown on the flat 16:9 screen" : story ? "cutscene - shown on the flat 16:9 screen"
                                               : (startRecent ? "pause menu - shown on the flat 16:9 screen"
                                                              : "game event (no control) - shown on the flat 16:9 screen"))
                                      : "cutscene over - back to play");
