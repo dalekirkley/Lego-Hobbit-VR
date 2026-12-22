@@ -64,6 +64,7 @@ add_library(lhobvr_d3d9 SHARED
   src/core/time_scale.cpp
   src/core/d3d9.def
   src/diagnostics/log.cpp
+  src/diagnostics/gpu_time.cpp
   src/audio/audio_clock.cpp
   src/diagnostics/crash_log.cpp
   src/diagnostics/frame_grab.cpp

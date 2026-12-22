@@ -1,0 +1,75 @@
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -129,6 +129,10 @@
+             }
+             continue;
+         }
++        if (argument == "--request-after-submit") {  // LEGO Hobbit VR (patch 0015)
++            options.requestAfterSubmit = true;
++            continue;
++        }
+         if (argument == "--supersampling") {  // LEGO Hobbit VR
+             if (++index >= argc) {
+                 std::fprintf(stderr, "--supersampling needs a number.\n");
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1222,7 +1222,12 @@
+                         sample.pose[eye] = locatedViews_[eye].pose;
+                         sample.fov[eye] = submittedFov[eye];
+                     }
+-                    ipcBridge_->PublishRenderRequest(request);
++                    if (options_.requestAfterSubmit) {  // patch 0015: published before xrEndFrame
++                        deferredRequest_ = request;
++                        deferredRequestPending_ = true;
++                    } else {
++                        ipcBridge_->PublishRenderRequest(request);
++                    }
+                     ipcBridge_->ConsumeLatestPair();
+                 }
+                 const RenderPoseSample* imagePose = nullptr;
+@@ -1511,6 +1516,14 @@
+                 flushMaxMicroseconds_, MicrosecondsSince(flushStart));
+         }
+ 
++        // LEGO Hobbit VR (patch 0015, BUG-015): only now let the game start its
++        // next picture, so its GPU work never competes with ours (our copy of
++        // its last picture waited up to 72 ms behind it, and frames were missed)
++        if (deferredRequestPending_ && ipcBridge_) {
++            deferredRequestPending_ = false;
++            ipcBridge_->PublishRenderRequest(deferredRequest_);
++        }
++
+         XrFrameEndInfo endInfo{XR_TYPE_FRAME_END_INFO};
+         endInfo.displayTime = frameState.predictedDisplayTime;
+         endInfo.environmentBlendMode = blendMode_;
+@@ -1687,7 +1700,8 @@
+                 sizeMessage << "recommended=" << configuration.recommendedImageRectWidth << "x"
+                             << configuration.recommendedImageRectHeight << " supersampling=" << ss
+                             << " eye=" << width << "x" << height << " max="
+-                            << configuration.maxImageRectWidth << "x" << configuration.maxImageRectHeight;
++                            << configuration.maxImageRectWidth << "x" << configuration.maxImageRectHeight
++                            << " request_after_submit=" << (options_.requestAfterSubmit ? 1 : 0);
+                 logger_.Write("INFO", "lhobvr_eye_size", sizeMessage.str());
+                 WriteEyeSizeFile(configuration.recommendedImageRectWidth,
+                                  configuration.recommendedImageRectHeight, width, height);
+@@ -2331,6 +2345,8 @@
+     std::chrono::steady_clock::time_point hudLast_{};
+     float awayFrame_{0.0F};
+     float liveSs_{1.0F};
++    FearVrRenderRequest deferredRequest_{};  // patch 0015
++    bool deferredRequestPending_{false};
+     bool msgPlaced_{false};
+     float msgYaw_{0.0F};
+     XrVector3f msgHead_{};
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -15,6 +15,9 @@
+     bool exitOnGameDisconnect{false};
+     // LEGO Hobbit VR: eye picture size = SteamVR's recommended size x this
+     float supersampling{1.0F};
++    // LEGO Hobbit VR (patch 0015, BUG-015): tell the game to start its next
++    // picture only after this frame's own GPU work is handed to the driver
++    bool requestAfterSubmit{false};
+ };
+ 
+ int RunOpenXrHost(const OpenXrHostOptions& options);

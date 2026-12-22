@@ -248,8 +248,11 @@ bool LaunchHost() {
     CreateDirectoryW(logs.c_str(), nullptr);
     wchar_t cmd[1024];
     const double ss = live_config::Get()->GetFloat("vr.supersampling");
-    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f --log-dir \"%ls\"",
-             exe.c_str(), static_cast<unsigned long long>(g_session), ss, logs.c_str());
+    // vr.request_after_submit (BUG-015): the headset program starts the game's next
+    // picture only after handing its own GPU work over, so the two don't collide
+    const bool late = live_config::Get()->GetBool("vr.request_after_submit");
+    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f%ls --log-dir \"%ls\"",
+             exe.c_str(), static_cast<unsigned long long>(g_session), ss, late ? L" --request-after-submit" : L"", logs.c_str());
     // vr.own_steamvr_identity: without the game's Steam app id in its
     // environment, SteamVR files the headset program under its own entry
     // (named by its OpenXR application name, "LEGO The Hobbit") instead of the

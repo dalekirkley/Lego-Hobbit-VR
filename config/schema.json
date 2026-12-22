@@ -159,6 +159,13 @@
       "label": "Smooth cutscenes: the game times cutscenes by how far its sound has played, which moves in 10 ms jumps; the game gets a smooth value instead (BUG-015; VR Options page 1: Smooth Cutscenes)",
       "stage": 2
     },
+    "diagnostics.gpu_spikes": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "Log how long the graphics card spends on each game frame, and each frame over 8 ms (BUG-015)",
+      "stage": 2
+    },
     "diagnostics.handoff_spikes": {
       "type": "bool",
       "default": true,
@@ -481,6 +488,13 @@
       "max": 3.0,
       "section": "Developer",
       "label": "Developer tests: make the pretend headset's display times wobble by up to this much (ms), like the real one",
+      "stage": 2
+    },
+    "vr.request_after_submit": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Take turns on the graphics card: the headset program lets the game start its next picture only after handing over its own work, so it never waits behind the game and misses a headset frame (BUG-015; needs game restart)",
       "stage": 2
     },
     "vr.whole_slot_steps": {

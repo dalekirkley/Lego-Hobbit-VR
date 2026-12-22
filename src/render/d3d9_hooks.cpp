@@ -42,6 +42,7 @@
 #include "render/viewports.h"
 #include "vr/xr_bridge.h"
 #include "audio/audio_clock.h"
+#include "diagnostics/gpu_time.h"
 
 namespace {
 
@@ -80,6 +81,7 @@ VpSeen g_vpLast[8];
 unsigned g_vpLastCount = 0;
 
 HRESULT STDMETHODCALLTYPE HookSetViewport(IDirect3DDevice9* dev, const D3DVIEWPORT9* vp) {
+    lhobvr::gpu_time::OnFirstWork(dev);  // diagnostics.gpu_spikes: the frame's first work
     if (vp) {
         unsigned i = 0;
         for (; i < g_vpCount; ++i)
@@ -334,6 +336,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
                                       const RGNDATA* dirty) {
     LARGE_INTEGER modStart, modEnd, qpf;
     QueryPerformanceCounter(&modStart);
+    lhobvr::gpu_time::OnPresent(dev);  // diagnostics.gpu_spikes (BUG-015): the game's own work ends here
     lhobvr::hud_panel::OnPresentStart();  // the game's HUD drawing is over for this frame
     lhobvr::frame_stats::BeforePresent(dev);
     lhobvr::ex_pools::OnPresent();  // textures filled since the last frame (render.texture_staging)
