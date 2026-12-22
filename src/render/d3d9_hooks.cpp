@@ -459,16 +459,19 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
                     wcscat_s(path, name);
                     if (_wfopen_s(&s_f, path, L"w") != 0) s_f = nullptr;
                     if (s_f) {
-                        fprintf(s_f, "real_ms,eye,stereo,second,display_ms,game_ms,cam_x,cam_y,cam_z,chr_x,chr_y,chr_z\n");
+                        fprintf(s_f, "real_ms,eye,stereo,second,display_ms,game_ms,cam_x,cam_y,cam_z,chr_x,chr_y,chr_z,by_display,disp_step_ms,step_ms,clamped,ahead_ms,applied,clock_disp_ms,clock_last_disp_ms\n");
                         LOG_I("motion_trace: writing one row per picture while the character moves (diagnostics.motion_trace)");
                     }
                 }
                 if (s_f) {
                     int64_t f = 1;
                     const int64_t g = lhobvr::time_scale::GameFrameStart(&f);
-                    fprintf(s_f, "%.3f,%d,%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n",
+                    const lhobvr::time_scale::StepInfo si = lhobvr::time_scale::LastStep();  // the step that started this frame
+                    fprintf(s_f, "%.3f,%d,%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%d,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f\n",
                             p1.QuadPart * 1000.0 / qpf.QuadPart, s_cur.eye, s_cur.stereo ? 1 : 0, s_cur.second ? 1 : 0,
-                            s_cur.displayNs / 1e6, f ? g * 1000.0 / f : 0.0, cam[12], cam[13], cam[14], chr[0], chr[1], chr[2]);
+                            s_cur.displayNs / 1e6, f ? g * 1000.0 / f : 0.0, cam[12], cam[13], cam[14], chr[0], chr[1], chr[2],
+                            si.byDisplay ? 1 : 0, si.dispStepMs, si.stepMs, si.clamped ? 1 : 0, si.aheadMs, si.applied,
+                            si.dispNs / 1e6, si.lastDispNs / 1e6);
                     if (++s_rows % 1440 == 0) fflush(s_f);
                 }
             }

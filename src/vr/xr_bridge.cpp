@@ -120,7 +120,17 @@ bool FakeHeadset() {
 uint64_t FakeTick() {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
-    return static_cast<uint64_t>(time_scale::RealQpc()) * 72ULL / static_cast<uint64_t>(f.QuadPart) + 1;
+    // dev.fake_request_late_ms: each made-up headset frame becomes visible 50-100% of
+    // this long after its moment, like the real headset program's late requests
+    const double t = static_cast<double>(time_scale::RealQpc()) * 72.0 / static_cast<double>(f.QuadPart);
+    uint64_t tick = static_cast<uint64_t>(t);
+    const double late = live_config::Get()->GetFloat("dev.fake_request_late_ms") * 72.0 / 1000.0;
+    if (late > 0.0) {
+        const uint64_t h = (tick * 2246822519ULL) >> 7;
+        const double need = late * (0.5 + 0.5 * static_cast<double>(h % 1000) / 1000.0);
+        if (t - static_cast<double>(tick) < need) --tick;
+    }
+    return tick + 1;
 }
 void FakeRequest(FearVrRenderRequest& out) {
     out = {};

@@ -21,6 +21,13 @@ void FrameBoundary(bool even);
 void SetNextDisplay(uint64_t displayNs, uint64_t minNextNs);
 // Game time (QPC ticks, as the game sees them) at the start of the current
 // frame - even steps while the even clock runs. QPC frequency in *freq.
+// diagnostics.motion_trace: how the last frame boundary chose its step
+struct StepInfo {
+    bool byDisplay = false, clamped = false;
+    double dispStepMs = 0, stepMs = 0, aheadMs = 0, applied = 1;
+    uint64_t dispNs = 0, lastDispNs = 0;
+};
+StepInfo LastStep();
 int64_t GameFrameStart(int64_t* freq = nullptr);
 // The game-clock speed in effect now (1 = normal).
 double Applied();

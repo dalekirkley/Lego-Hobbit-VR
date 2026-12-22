@@ -166,7 +166,18 @@ void OnPresent() {
 // between the headset moments its picture is shown, so motion on screen is
 // even. The average-frame-time clock (below) still runs when that is unknown.
 uint64_t g_dispNs = 0, g_dispMinNext = 0, g_lastDispNs = 0;
-unsigned g_byDisplay[2] = {}, g_clamped = 0, g_snapped = 0;
+unsigned g_byDisplay[2] = {}, g_clamped = 0, g_snapped = 0, g_owed = 0;
+// vr.display_step_account (BUG-015): game time given to frames that started
+// before their headset moment was known; taken off the next known step, so
+// the game never runs a slot ahead (the extra-big camera step 1-2 a second)
+int64_t g_ahead = 0;
+StepInfo g_info;
+StepInfo LastStep() {
+    AcquireSRWLockShared(&g_lock);
+    const StepInfo v = g_info;
+    ReleaseSRWLockShared(&g_lock);
+    return v;
+}
 int64_t GameFrameStart(int64_t* freq) {
     AcquireSRWLockShared(&g_lock);
     const int64_t v = g_frameStart;
@@ -218,9 +229,32 @@ void FrameBoundary(bool even) {
                 dispStep = n * slot;
             }
             target = g_frameStart + static_cast<int64_t>((dispStep + catchUp) * g_applied * g_freq);
+            if (g_ahead > 0) {
+                const int64_t minStep = g_freq / 2000;  // 0.5 ms: time must still move
+                int64_t take = g_ahead;
+                if (target - take < g_frameStart + minStep) take = target - (g_frameStart + minStep);
+                if (take < 0) take = 0;
+                target -= take;
+                g_ahead -= take;
+                ++g_owed;
+            }
+        } else if (g_dispMinNext && g_lastDispNs && g_dispNs == g_lastDispNs &&
+                   live_config::Get()->GetBool("vr.display_step_account")) {
+            // no new headset moment yet: this frame's step is a guess, owed back later
+            g_ahead += target - g_frameStart;
+        } else {
+            g_ahead = 0;
         }
         ++g_byDisplay[byDisplay ? 1 : 0];
+        g_info.byDisplay = byDisplay;
+        g_info.dispStepMs = dispStep * 1000.0;
+        g_info.dispNs = g_dispNs;
+        g_info.lastDispNs = g_lastDispNs;
+        g_info.stepMs = static_cast<double>(target - g_frameStart) * 1000.0 / g_freq;
+        g_info.aheadMs = static_cast<double>(g_ahead) * 1000.0 / g_freq;
+        g_info.applied = g_applied;
         g_lastDispNs = g_dispNs;
+        g_info.clamped = target < g_lastOut;
         if (target < g_lastOut) {
             ++g_clamped;
             target = g_lastOut;
@@ -231,6 +265,7 @@ void FrameBoundary(bool even) {
                           : target + static_cast<int64_t>((g_stepSec + catchUp) * g_applied * g_freq);
     } else {
         g_lastDispNs = 0;
+        g_ahead = 0;
         if (g_cap != INT64_MAX && now < g_lastOut) g_hidden -= g_lastOut - now;  // leaving: no jump back
         g_frameStart = g_qpc.At(real.QuadPart) - g_hidden;
         g_cap = INT64_MAX;
@@ -249,9 +284,9 @@ void FrameBoundary(bool even) {
         prev = g_frameStart;
         if (!lastLog) lastLog = real.QuadPart;
         if (real.QuadPart - lastLog > 10 * g_freq && n) {
-            LOG_I("time_scale: game frame steps %.2f..%.2f ms over %u frames (%u on the even clock, %u timed by the headset, %u evened to whole headset slots, %u held at the last value), held back %.1f ms",
-                  lo * 1000.0 / g_freq, hi * 1000.0 / g_freq, n, nEven, g_byDisplay[1], g_snapped, g_clamped, g_hidden * 1000.0 / g_freq);
-            g_byDisplay[0] = g_byDisplay[1] = 0, g_clamped = 0, g_snapped = 0;
+            LOG_I("time_scale: game frame steps %.2f..%.2f ms over %u frames (%u on the even clock, %u timed by the headset, %u evened to whole headset slots, %u held at the last value, %u gave back a guessed step), held back %.1f ms",
+                  lo * 1000.0 / g_freq, hi * 1000.0 / g_freq, n, nEven, g_byDisplay[1], g_snapped, g_clamped, g_owed, g_hidden * 1000.0 / g_freq);
+            g_byDisplay[0] = g_byDisplay[1] = 0, g_clamped = 0, g_snapped = 0, g_owed = 0;
             lastLog = real.QuadPart, lo = INT64_MAX, hi = 0, n = 0, nEven = 0;
         }
     }

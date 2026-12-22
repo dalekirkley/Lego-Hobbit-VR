@@ -495,6 +495,15 @@
       "label": "Smooth jagged edges (the game's own edge antialiasing)",
       "stage": 2
     },
+    "dev.fake_request_late_ms": {
+      "type": "float",
+      "default": 0,
+      "min": 0,
+      "max": 13,
+      "section": "Developer",
+      "label": "Pretend headset only: each headset frame request shows up 50-100% of this many ms late, like the real headset program's (BUG-015 tests)",
+      "stage": 2
+    },
     "dev.fake_display_jitter_ms": {
       "type": "float",
       "default": 0.0,
@@ -516,6 +525,13 @@
       "default": true,
       "section": "VR",
       "label": "Take turns on the graphics card: the headset program lets the game start its next picture only after handing over its own work, so it never waits behind the game and misses a headset frame (BUG-015; needs game restart)",
+      "stage": 2
+    },
+    "vr.display_step_account": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "When the game starts a picture before the headset said when it will be shown, take that guessed time step off the next one, so the camera never jumps an extra step ahead (BUG-015)",
       "stage": 2
     },
     "vr.whole_slot_steps": {
