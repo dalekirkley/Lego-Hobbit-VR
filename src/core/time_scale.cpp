@@ -6,6 +6,7 @@
 #include <MinHook.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 
 #include "core/config.h"
@@ -165,7 +166,7 @@ void OnPresent() {
 // between the headset moments its picture is shown, so motion on screen is
 // even. The average-frame-time clock (below) still runs when that is unknown.
 uint64_t g_dispNs = 0, g_dispMinNext = 0, g_lastDispNs = 0;
-unsigned g_byDisplay[2] = {}, g_clamped = 0;
+unsigned g_byDisplay[2] = {}, g_clamped = 0, g_snapped = 0;
 int64_t GameFrameStart(int64_t* freq) {
     AcquireSRWLockShared(&g_lock);
     const int64_t v = g_frameStart;
@@ -206,6 +207,16 @@ void FrameBoundary(bool even) {
         if (byDisplay) {
             if (catchUp > 0.0002) catchUp = 0.0002;
             if (catchUp < -0.0002) catchUp = -0.0002;
+            // BUG-015: the headset's predicted display times wobble by ~0.7 ms; a
+            // short step made the game hold a frame still (1-2 a second, the
+            // regular judder). Count whole headset slots instead.
+            if (live_config::Get()->GetBool("vr.whole_slot_steps")) {
+                const double slot = g_dispMinNext / 1e9;
+                double n = std::floor(dispStep / slot + 0.5);
+                if (n < 1.0) n = 1.0;
+                if (std::fabs(n * slot - dispStep) > 0.0001) ++g_snapped;
+                dispStep = n * slot;
+            }
             target = g_frameStart + static_cast<int64_t>((dispStep + catchUp) * g_applied * g_freq);
         }
         ++g_byDisplay[byDisplay ? 1 : 0];
@@ -238,9 +249,9 @@ void FrameBoundary(bool even) {
         prev = g_frameStart;
         if (!lastLog) lastLog = real.QuadPart;
         if (real.QuadPart - lastLog > 10 * g_freq && n) {
-            LOG_I("time_scale: game frame steps %.2f..%.2f ms over %u frames (%u on the even clock, %u timed by the headset, %u held at the last value), held back %.1f ms",
-                  lo * 1000.0 / g_freq, hi * 1000.0 / g_freq, n, nEven, g_byDisplay[1], g_clamped, g_hidden * 1000.0 / g_freq);
-            g_byDisplay[0] = g_byDisplay[1] = 0, g_clamped = 0;
+            LOG_I("time_scale: game frame steps %.2f..%.2f ms over %u frames (%u on the even clock, %u timed by the headset, %u evened to whole headset slots, %u held at the last value), held back %.1f ms",
+                  lo * 1000.0 / g_freq, hi * 1000.0 / g_freq, n, nEven, g_byDisplay[1], g_snapped, g_clamped, g_hidden * 1000.0 / g_freq);
+            g_byDisplay[0] = g_byDisplay[1] = 0, g_clamped = 0, g_snapped = 0;
             lastLog = real.QuadPart, lo = INT64_MAX, hi = 0, n = 0, nEven = 0;
         }
     }

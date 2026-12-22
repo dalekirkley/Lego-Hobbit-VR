@@ -467,6 +467,22 @@
       "label": "Smooth jagged edges (the game's own edge antialiasing)",
       "stage": 2
     },
+    "dev.fake_display_jitter_ms": {
+      "type": "float",
+      "default": 0.0,
+      "min": 0.0,
+      "max": 3.0,
+      "section": "Developer",
+      "label": "Developer tests: make the pretend headset's display times wobble by up to this much (ms), like the real one",
+      "stage": 2
+    },
+    "vr.whole_slot_steps": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Even steps: game time moves in whole headset frames, so the headset's small timing wobble never freezes a picture (BUG-015)",
+      "stage": 2
+    },
     "dev.fake_head_x": {
       "type": "float",
       "default": 0.0,

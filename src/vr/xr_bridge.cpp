@@ -126,6 +126,14 @@ void FakeRequest(FearVrRenderRequest& out) {
     out = {};
     out.frameId = FakeTick();
     out.predictedDisplayTimeNs = out.frameId * 1000000000ULL / 72ULL;  // vr.headset_clock
+    {   // dev.fake_display_jitter_ms: wobble like the real headset's predictions
+        const float j = static_cast<float>(live_config::Get()->GetFloat("dev.fake_display_jitter_ms"));
+        if (j > 0.0f) {
+            const uint64_t h = out.frameId * 2654435761ULL;
+            const double r = static_cast<double>((h >> 8) % 2001) / 1000.0 - 1.0;  // -1..1
+            out.predictedDisplayTimeNs += static_cast<int64_t>(r * j * 1e6);
+        }
+    }
     // dev.fake_head_x: move the pretend head sideways (metres), live
     const float hx = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_x"));
     // dev.fake_head_yaw / _pitch: turn the pretend head (degrees, live; positive = left / up)
