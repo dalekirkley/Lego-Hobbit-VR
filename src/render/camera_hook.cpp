@@ -162,13 +162,52 @@ __declspec(noinline) bool HeadsetLens(float& fov, float& hw) {
            std::isfinite(hw);
 }
 
+// hud.dial_steady (BUG-024): three camera records belong to the HUD's 3D icons,
+// not to the scene: the one that works out where the character dial goes, the one
+// that draws the dial, and the one that draws the hearts and portrait. Nothing in
+// the records tells them apart, so they are known by the code that asks for them
+// (found by leaving one record at a time alone and watching the HUD picture).
+constexpr uintptr_t kIconCallers[3] = {0x5010C8, 0xB9536B, 0xA8638D};
+const char* const kIconNames[3] = {"character dial, place", "character dial", "hearts and portrait"};
+std::atomic<bool> g_dialSteady{true};
+unsigned g_iconSeen[3] = {};
+
+// sp: the hook's return address on the stack. The askers sit within the first frames above it.
+bool IconCamera(const uintptr_t* sp) {
+    int which = -1, at = 0;
+    __try {
+        for (int i = 1; i < 400 && which < 0; ++i)
+            for (int k = 0; k < 3; ++k)
+                if (sp[i] == g_base + kIconCallers[k]) which = k, at = i;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    if (which < 0) return false;
+    if (g_iconSeen[which]++ == 0)
+        LOG_I("camera_hook: HUD icon camera found (%s, stack +%d) - it keeps the game's view and lens (hud.dial_steady)", kIconNames[which], at);
+    return true;
+}
+
+// These records are copied from the scene's after it was given the headset's
+// lens, so the game's own lens has to be put back (the dial came out squashed).
+void GameLensBack(float* rec) {
+    AcquireSRWLockShared(&g_lensLock);
+    const float fov = g_gameFovMain, hw = g_gameHwMain;
+    ReleaseSRWLockShared(&g_lensLock);
+    if (!(fov > 0.2f && fov < 2.0f && hw > 0.2f && hw < 2.0f)) return;
+    __try {
+        if (rec[kFovIdx] == g_usedFov && rec[kHwIdx] == g_usedHw) rec[kFovIdx] = fov, rec[kHwIdx] = hw;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
 void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     ++g_calls;
     NoteCamera(cameraWorld);
     float world[16];
     memcpy(world, cameraWorld, sizeof(world));
 
-    if (g_dumpActive.load()) {
+    if (g_dumpActive.load() && reinterpret_cast<uintptr_t>(_ReturnAddress()) == g_base + kCameraCallerRva) {
         const unsigned i = g_dumpCount.fetch_add(1);
         if (i < 64) {
             DumpEntry& e = g_dump[i];
@@ -177,7 +216,7 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
             e.out = outView;
             memcpy(e.world, world, sizeof(world));
             __try {
-                memcpy(e.lens, cameraWorld + 16, sizeof(e.lens));
+                memcpy(e.lens, cameraWorld + 0x338 / 4, sizeof(e.lens));
             } __except (EXCEPTION_EXECUTE_HANDLER) {
                 memset(e.lens, 0, sizeof(e.lens));
             }
@@ -231,6 +270,11 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     // are left alone.
     if (!hud) {
         float fov = 0.0f, hw = 0.0f;
+        if (!isMain && g_dialSteady.load() && IconCamera(reinterpret_cast<const uintptr_t*>(_AddressOfReturnAddress()))) {
+            GameLensBack(const_cast<float*>(cameraWorld));
+            g_real(outView, world);
+            return;
+        }
         const bool lens = HeadsetLens(fov, hw);
         ApplyLens(const_cast<float*>(cameraWorld), lens, fov, hw, isMain);
         if (isMain) g_usedFov = cameraWorld[kFovIdx], g_usedHw = cameraWorld[kHwIdx];
@@ -266,7 +310,7 @@ void LogDump() {
               i, static_cast<unsigned>(e.caller - g_base), e.cam, e.out, IsHudCamera(w) ? 1 : 0, w[12], w[13], w[14],
               w[0], w[1], w[2], w[4], w[5], w[6], w[8], w[9], w[10]);
         if (e.caller - g_base == kCameraCallerRva)
-            LOG_I("camdump %2u lens +40..+5C: %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f", i, e.lens[0], e.lens[1], e.lens[2],
+            LOG_I("camdump %2u lens +338..+354: %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f", i, e.lens[0], e.lens[1], e.lens[2],
                   e.lens[3], e.lens[4], e.lens[5], e.lens[6], e.lens[7]);
     }
 }
@@ -567,6 +611,7 @@ void OnPresent() {
     ++g_presentNo;
     g_presentThread = GetCurrentThreadId();
     g_ignoreOtherThreads = live_config::Get()->GetBool("camera.ignore_other_threads");
+    g_dialSteady = live_config::Get()->GetBool("hud.dial_steady");
     if (const unsigned stray = g_strayCams.exchange(0)) {
         static unsigned logged = 0;
         if (logged++ < 40) LOG_I("camera_hook: ignored %u camera(s) built in the background (camera.ignore_other_threads)", stray);

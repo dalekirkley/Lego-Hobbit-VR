@@ -203,6 +203,27 @@ Hud Classify() {
     return g_rightScratch && g_scratch ? Hud::Scratch : Hud::Skip;
 }
 
+// developer check (with lhobvr_hudshot and diagnostics.recon): what each HUD draw of one picture is given
+int g_dumpDraws = 0;  // 1 = the next left-eye picture
+void DumpDraw(const char* kind, UINT prims) {
+    static float c[256][4];
+    g_dev->GetVertexShaderConstantF(0, &c[0][0], 256);
+    std::string t;
+    char b[200];
+    for (int i = 11; i < 253; ++i) {  // anything shaped like a world matrix
+        const bool rows = c[i][3] == 0 && c[i + 1][3] == 0 && c[i + 2][3] == 0 && c[i + 3][3] == 1;
+        const bool cols = c[i + 3][0] == 0 && c[i + 3][1] == 0 && c[i + 3][2] == 0 && c[i + 3][3] == 1;
+        const float* m = c[i];
+        const float n = fabsf(m[0]) + fabsf(m[1]) + fabsf(m[2]);
+        if (!(rows || cols) || n < 1e-5f) continue;
+        snprintf(b, sizeof(b), "%s%d[%.4g %.4g %.4g | %.4g %.4g %.4g | %.4g %.4g %.4g | %.5g %.5g %.5g] ", rows ? "r" : "c", i, m[0], m[1], m[2],
+                 m[4], m[5], m[6], m[8], m[9], m[10], rows ? m[12] : m[3], rows ? m[13] : m[7], rows ? m[14] : m[11]);
+        if (t.size() < 700) t += b;
+    }
+    LOG_I("hud_draw: %s %u vs%d cam %.4g %.4g %.4g | %s", kind, prims, g_vsIds.count(g_curVS) ? g_vsIds[g_curVS] : 0, c[8][0], c[8][1],
+          c[8][2], t.c_str());
+}
+
 template <typename F>
 HRESULT Route(const char* kind, UINT prims, F draw) {
     const Hud route = Classify();
@@ -224,6 +245,7 @@ HRESULT Route(const char* kind, UINT prims, F draw) {
             if (!g_redirected) BeginRedirect(false);
             MatchAlphaToBlend();
             ++g_draws;
+            if (g_dumpDraws) DumpDraw(kind, prims);
             return draw();
     }
 }
@@ -440,6 +462,7 @@ void OnPresent() {
     g_share->drop = static_cast<float>(cfg->GetFloat("hud.panel_drop"));
     const int eye = tabletop::FrameEye();  // the eye of the frame just finished
     if (eye == 0) {
+        if (g_captured) g_dumpDraws = 0;
         if (g_captured) g_pending = true, g_pendingBuf = g_write;
     } else if (eye == 1) {
         // xr_bridge has just published this pair, waiting for the GPU: the
@@ -474,6 +497,7 @@ void OnPresent() {
             wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - path), L"lhobvr_hudshot");
             if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) {
                 DeleteFileW(path);
+                if (cfg->GetBool("diagnostics.recon")) g_dumpDraws = 1;
                 IDirect3DSurface9* sys = nullptr;
                 if (SUCCEEDED(g_dev->CreateOffscreenPlainSurface(kW, kH, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr)) &&
                     SUCCEEDED(g_dev->GetRenderTargetData(g_surf[g_share->published], sys))) {

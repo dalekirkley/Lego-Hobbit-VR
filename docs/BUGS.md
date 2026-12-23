@@ -261,3 +261,20 @@ Status: verified by the user in the headset, 2026-12-22 | Severity: 2 | Stage: 2
 - Repro: map > "An Unexpected Party", skip the first cutscene with Y, wait for the hall. After the full second cutscene (not skipped) the hall did come up in 3D.
 - Cause (measured in the test game): the camera count was only believed after the camera, draw and object counts had all held still for 30 frames. In the hall the draw and object counts change nearly every frame (98 changes in 4 s) while the cameras stay at 28, so the mod kept the loading screen's 17 and took play for a menu. The "19 cameras" noted first were the player's two visits to the pause menu, not the hall.
 - Fix: camera.settle_cameras_alone (default on), src/core/settle.h: the camera count settles by itself.
+
+### BUG-024: character selection dial slides away when the head moves
+Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (18:55 session)
+- User: "the dial image moves when you move your head and it's very difficult to see."
+- Cause (measured in the test game): the dial, the hearts and the portrait are 3D icons with camera records of their own. The mod gave those records the headset eye's view and lens, so on the HUD panel the dial slid about three times as far as the head turned and was squashed, and the hearts and portrait were not on the panel at all.
+- Fix: hud.dial_steady (default on): the three records (dial place, dial, hearts and portrait) keep the game's own view and lens. They are known by the code that asks for them (exe+5010C8, B9536B, A8638D), found by leaving one record at a time alone. Pretend-head check: the dial is round and in the same place at 20 degrees left/right, 12 up and 20 tilted; hearts and portrait show; the world picture is unchanged.
+- Tried first and dropped: hanging the dial in the room; telling its record by the near distance 0.10 (scene passes use it too).
+- Left over (sev-4): the minimap is drawn too wide on the panel. Its shape follows a scene record that must keep the headset's lens.
+
+### BUG-025: barrel roll when the head moves side to side
+Status: likely cause fixed, waiting for the user's headset check | Severity: 1 (possible nausea) | Stage: 2 | Reported: 2026-12-22 (18:55 session)
+- User: "when you move your head from side to side in VR there is a barrel roll effect."
+- Ruled out (pretend head, pictures compared): the drawn view turns, nods and tilts exactly as the head does (20 degrees = 20 degrees, no false roll, right lens). The headset program had no pose fallbacks in the user's session.
+- Likely cause: the dark fade around the game camera's view (play.outside_view_fade) followed the game camera's downward pitch (6-15 degrees in that session). By calculation, a 15 degree head turn slanted its top edge about 10 degrees and its bottom edge up to 28, opposite ways.
+- Fix: play.outside_view_level (default on), host patch 0020: the top and bottom edges sit at a fixed height above the horizon, so they stay level. Not seen in a headset yet: the pretend headset does not show the fade.
+
+BUG-015 note, 2026-12-22 (about the 18:55 session): user: "it was otherwise smooth though." Reserve held throughout, wireless link good (11 late in 1000). Stays open until a longer session agrees.
