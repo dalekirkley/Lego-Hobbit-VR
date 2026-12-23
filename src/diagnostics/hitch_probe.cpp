@@ -5,6 +5,7 @@
 // stutter shader compilation, texture streaming, or us?" from the log alone.
 #include "diagnostics/hitch_probe.h"
 #include "render/hud_panel.h"
+#include "render/reflections.h"
 
 #include <windows.h>
 #include <d3d9.h>
@@ -77,7 +78,12 @@ HRESULT STDMETHODCALLTYPE HookVS(IDirect3DDevice9* d, const DWORD* fn, IDirect3D
     return hr;
 }
 HRESULT STDMETHODCALLTYPE HookPS(IDirect3DDevice9* d, const DWORD* fn, IDirect3DPixelShader9** o) {
-    return Timed(&Counts::shaderMs, &Counts::shaders, [&] { return g_realPS(d, fn, o); });
+    std::vector<uint32_t> buf;
+    const DWORD* use = reflections::Rewrite(fn, buf);
+    HRESULT hr = Timed(&Counts::shaderMs, &Counts::shaders, [&] { return g_realPS(d, use, o); });
+    if (FAILED(hr) && use != fn) use = fn, hr = g_realPS(d, fn, o);
+    if (SUCCEEDED(hr) && o) reflections::NotePixelShader(fn, *o, use != fn);
+    return hr;
 }
 
 // ---- The Hobbit compiles its shaders with D3DCompile (D3DCOMPILER_43.dll,

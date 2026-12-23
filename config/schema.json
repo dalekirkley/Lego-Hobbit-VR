@@ -252,6 +252,13 @@
       "label": "Skip the game's 60 fps cap (startup screens and loading), which halves the headset's rate (D-019)",
       "stage": 2
     },
+    "render.steady_reflections": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Reflections in water and puddles stay in place when your head moves (BUG-027)",
+      "stage": 2
+    },
     "render.no_motion_blur": {
       "type": "bool",
       "default": true,
@@ -569,6 +576,22 @@
       "default": true,
       "section": "VR",
       "label": "When SteamVR loses the picture it holds in reserve (motion judders from then on), win it back with a one-second black blink, at most once a minute (BUG-015; next start)",
+      "stage": 2
+    },
+    "dev.dump_shaders": {
+      "type": "bool",
+      "default": false,
+      "section": "Diagnostics",
+      "label": "Developer: save the game's compiled shaders and allow dev.hide_shader (next start)",
+      "stage": 2
+    },
+    "dev.hide_shader": {
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 20000,
+      "section": "Diagnostics",
+      "label": "Developer: leave out what this pixel shader draws (needs dev.dump_shaders)",
       "stage": 2
     },
     "dev.reserve_test": {

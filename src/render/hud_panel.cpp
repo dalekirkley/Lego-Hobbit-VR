@@ -17,6 +17,7 @@
 // in the flat picture. Live: switching the flag off brings the old HUD back.
 // Needs the D3D9Ex device (vr.d3d9ex). Not with diagnostics.recon (same hooks).
 #include "render/hud_panel.h"
+#include "render/reflections.h"
 
 #include <windows.h>
 #include <d3d9.h>
@@ -231,6 +232,8 @@ HRESULT Route(const char* kind, UINT prims, F draw) {
     switch (route) {
         case Hud::NotHud:
             if (g_redirected) EndRedirect();
+            if (reflections::Hidden()) return D3D_OK;
+            reflections::BeforeDraw(g_dev);
             return draw();
         case Hud::Skip:
             ++g_skipped;
@@ -257,7 +260,22 @@ HRESULT STDMETHODCALLTYPE HCreateVS(IDirect3DDevice9* d, const DWORD* code, IDir
 }
 HRESULT STDMETHODCALLTYPE HSetVS(IDirect3DDevice9* d, IDirect3DVertexShader9* vs) {
     g_curVS = vs;
+    reflections::SetVertexShader(vs);
     return g_setVS(d, vs);
+}
+HRESULT(STDMETHODCALLTYPE* g_createPS)(IDirect3DDevice9*, const DWORD*, IDirect3DPixelShader9**) = nullptr;
+HRESULT(STDMETHODCALLTYPE* g_setPS)(IDirect3DDevice9*, IDirect3DPixelShader9*) = nullptr;
+HRESULT STDMETHODCALLTYPE HCreatePS(IDirect3DDevice9* d, const DWORD* code, IDirect3DPixelShader9** ps) {
+    std::vector<uint32_t> buf;
+    const DWORD* use = reflections::Rewrite(code, buf);
+    HRESULT hr = g_createPS(d, use, ps);
+    if (FAILED(hr) && use != code) use = code, hr = g_createPS(d, code, ps);
+    if (SUCCEEDED(hr) && ps) reflections::NotePixelShader(code, *ps, use != code);
+    return hr;
+}
+HRESULT STDMETHODCALLTYPE HSetPS(IDirect3DDevice9* d, IDirect3DPixelShader9* ps) {
+    reflections::SetPixelShader(ps);
+    return g_setPS(d, ps);
 }
 HRESULT STDMETHODCALLTYPE HSetRT(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9* s) {
     if (i != 0) return g_setRT(d, i, s);
@@ -346,6 +364,7 @@ void LogFlatShader(const DWORD* code, IDirect3DVertexShader9* vs) {
 }
 
 void NoteVertexShader(const unsigned long* code, IDirect3DVertexShader9* vs) {
+    reflections::NoteVertexShader(reinterpret_cast<const DWORD*>(code), vs);
     if (vs && code) LogFlatShader(reinterpret_cast<const DWORD*>(code), vs);
     if (!vs || !code || !IsHudShader(reinterpret_cast<const DWORD*>(code))) return;
     for (int i = 0; i < g_hudVSCount; ++i)
@@ -399,6 +418,8 @@ void Install(IDirect3DDevice9* dev, bool deviceIsEx, bool reconInstalled) {
     int n = 0;
     // CreateVertexShader: ours, or the stutter probe's (it forwards to NoteVertexShader)
     const bool ownCreate = Hook(vt, 91, reinterpret_cast<void*>(&HCreateVS), reinterpret_cast<void**>(&g_createVS));
+    Hook(vt, 106, reinterpret_cast<void*>(&HCreatePS), reinterpret_cast<void**>(&g_createPS));  // or the stutter probe's
+    Hook(vt, 107, reinterpret_cast<void*>(&HSetPS), reinterpret_cast<void**>(&g_setPS));
     n += Hook(vt, 92, reinterpret_cast<void*>(&HSetVS), reinterpret_cast<void**>(&g_setVS));
     n += Hook(vt, 37, reinterpret_cast<void*>(&HSetRT), reinterpret_cast<void**>(&g_setRT));
     n += Hook(vt, 57, reinterpret_cast<void*>(&HSetRS), reinterpret_cast<void**>(&g_setRS));

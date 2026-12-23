@@ -22,6 +22,7 @@
 #include "schema_gen.h"
 #include "core/camp_scene.h"
 #include "core/map_travel.h"
+#include "core/shader_scan.h"
 #include "core/settle.h"
 #include "reserve_keeper.h"
 
@@ -335,6 +336,51 @@ int main() {
         CHECK(s.Frame(28, 29) && s.Frame(28, 29));
         CHECK(!s.Frame(10, 29));  // a short dip does not count
         CHECK(!s.Frame(28, 29));
+    }
+
+    // render.steady_reflections: the change to a mirroring pixel shader
+    {
+        using namespace shader_scan;
+        std::vector<uint32_t> ps = {0xFFFF0300, 0x0006FFFE}, out;
+        ps.resize(8);
+        std::memcpy(&ps[2], "sceneEnvmap_samplerCube", 24);
+        const uint32_t dcl[] = {0x0200001F, 0x80000005, 0x90070003};             // dcl_texcoord v3.xyz
+        const uint32_t nrm[] = {0x02000024, 0x80270001, 0x91E40003};             // nrm_pp r1.xyz, -v3
+        const uint32_t normal[] = {0x02000024, 0x80270002, 0x90E40002};          // nrm_pp r2.xyz, v2 (left alone)
+        const uint32_t mov[] = {0x02000001, 0x800F0800, 0x80E4001F};             // mov oC0, r31
+        ps.insert(ps.end(), dcl, dcl + 3);
+        ps.insert(ps.end(), normal, normal + 3);
+        const size_t at = ps.size();
+        ps.insert(ps.end(), nrm, nrm + 3);
+        ps.insert(ps.end(), mov, mov + 3);
+        ps.push_back(kEnd);
+        CHECK(ShiftViewer(ps.data(), out) == Shift::Surface);
+        CHECK(out.size() == ps.size() + 4 && Length(out.data()) == out.size());
+        const uint32_t want[] = {0x03000002, 0x8007001E, 0x90E40003, 0xA0E400DF, 0x02000024, 0x80270001, 0x81E4001E};
+        CHECK(std::memcmp(&out[at], want, sizeof(want)) == 0);  // r31 is taken, so r30
+        CHECK(std::memcmp(out.data(), ps.data(), at * 4) == 0 && std::memcmp(&out[at + 7], &ps[at + 3], 16) == 0);
+        auto twice = ps;  // not the known shape: leave alone
+        twice.insert(twice.begin() + static_cast<long>(at), nrm, nrm + 3);
+        CHECK(ShiftViewer(twice.data(), out) == Shift::None);
+        // water you can see into: the look-through test keeps the eye's direction
+        std::vector<uint32_t> w = {0xFFFF0300, 0x000CFFFE};
+        w.resize(14);
+        std::memcpy(&w[2], "sceneEnvmap_sampler2D depthBuffer_sampler", 42);
+        const uint32_t body[] = {0x02000024, 0x80270003, 0x91E40003,              // nrm r3.xyz, -v3
+                                 0x03000008, 0x80040000, 0x80E40006, 0x80E40003,  // dp3 r0.z, r6, r3 (look-through)
+                                 0x03000008, 0x80080002, 0x80E40003, 0x80E40006,  // dp3 r2.w, r3, r6
+                                 0x04000004, 0x80070003, 0x80E40006, 0x81FF0002, 0x80E40003, kEnd};
+        w.insert(w.end(), body, body + 17);
+        CHECK(ShiftViewer(w.data(), out) == Shift::Surface && out.size() == w.size() + 7);
+        CHECK(std::memcmp(out.data(), w.data(), (14 + 7) * 4) == 0);
+        const uint32_t add[] = {0x03000002, 0x8007001F, 0x90E40003, 0xA0E400DF, 0x02000024, 0x80270003, 0x81E4001F};
+        CHECK(std::memcmp(&out[21], add, sizeof(add)) == 0 && std::memcmp(&out[28], &w[21], 10 * 4) == 0);
+        w[w.size() - 6] = 0x03000005;  // not the known shape
+        CHECK(ShiftViewer(w.data(), out) == Shift::None);
+
+        auto other = ps;  // no surround picture
+        other[2] ^= 0xFF, other[4] ^= 0xFF;
+        CHECK(ShiftViewer(other.data(), out) == Shift::None);
     }
 
     // table.camp_screen: the time-of-day scene measured 2026-12-22
