@@ -263,7 +263,7 @@ Status: verified by the user in the headset, 2026-12-22 | Severity: 2 | Stage: 2
 - Fix: camera.settle_cameras_alone (default on), src/core/settle.h: the camera count settles by itself.
 
 ### BUG-024: character selection dial slides away when the head moves
-Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (18:55 session)
+Status: verified by the user in the headset, 2026-12-22 ("both fixed") | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (18:55 session)
 - User: "the dial image moves when you move your head and it's very difficult to see."
 - Cause (measured in the test game): the dial, the hearts and the portrait are 3D icons with camera records of their own. The mod gave those records the headset eye's view and lens, so on the HUD panel the dial slid about three times as far as the head turned and was squashed, and the hearts and portrait were not on the panel at all.
 - Fix: hud.dial_steady (default on): the three records (dial place, dial, hearts and portrait) keep the game's own view and lens. They are known by the code that asks for them (exe+5010C8, B9536B, A8638D), found by leaving one record at a time alone. Pretend-head check: the dial is round and in the same place at 20 degrees left/right, 12 up and 20 tilted; hearts and portrait show; the world picture is unchanged.
@@ -271,10 +271,32 @@ Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | R
 - Left over (sev-4): the minimap is drawn too wide on the panel. Its shape follows a scene record that must keep the headset's lens.
 
 ### BUG-025: barrel roll when the head moves side to side
-Status: likely cause fixed, waiting for the user's headset check | Severity: 1 (possible nausea) | Stage: 2 | Reported: 2026-12-22 (18:55 session)
+Status: verified by the user in the headset, 2026-12-22 ("both fixed") | Severity: 1 (possible nausea) | Stage: 2 | Reported: 2026-12-22 (18:55 session)
 - User: "when you move your head from side to side in VR there is a barrel roll effect."
 - Ruled out (pretend head, pictures compared): the drawn view turns, nods and tilts exactly as the head does (20 degrees = 20 degrees, no false roll, right lens). The headset program had no pose fallbacks in the user's session.
 - Likely cause: the dark fade around the game camera's view (play.outside_view_fade) followed the game camera's downward pitch (6-15 degrees in that session). By calculation, a 15 degree head turn slanted its top edge about 10 degrees and its bottom edge up to 28, opposite ways.
 - Fix: play.outside_view_level (default on), host patch 0020: the top and bottom edges sit at a fixed height above the horizon, so they stay level. Not seen in a headset yet: the pretend headset does not show the fade.
 
 BUG-015 note, 2026-12-22 (about the 18:55 session): user: "it was otherwise smooth though." Reserve held throughout, wireless link good (11 late in 1000). Stays open until a longer session agrees.
+
+BUG-015, 2026-12-22 (20:05 session): user: "after a longer play session the juddering returned, and was confirmed in the vr menu item"; "not the wireless link, this is the same thing we saw before."
+- Measured: SteamVR's reserve picture was lost at 20:11:29.8 and never came back. The PC side was as even after it as before (game and display steps both 13.89 ms).
+- The loss reproduces in a small test program without any game (tools/reserve_test): one late picture and the reserve is gone for good.
+- Did not win it back: waiting, extra or discarded frames, pauses up to 700 ms, restarting the VR session, other display times. Did: sending nothing for 850 ms or more (8 of 8 tries).
+- Fix: vr.recover_reserve (default on, host patch 0021): when the reserve is lost, the headset goes black for 1 to 2.2 s and the reserve should return. At most one blink a minute; stops after 3 that do not help.
+- Not known yet: whether the black pictures before the pause change the result on SteamVR, and whether the judder the user sees goes away with the reserve. That is a hypothesis from sessions that matched.
+
+### BUG-026: changing the time of day shows in 3D
+Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (20:05 session)
+- User: "changing the time of day should be a cinematic, not vr."
+- Cause (measured in the test game at the campsite near Bree): the 26 s campfire scene counts as normal play for the game. The character is moved to a small set at (3.6, -19.7, -5.3) while the question is still up, and back afterwards.
+- Fix: table.camp_screen (default on), src/core/camp_scene.h: arriving on that spot from far away keeps the cinema screen until the character leaves it (limit 120 s). Checked in the test game: flat for the whole scene, 3D again after it. Only this one campsite was tried.
+
+### BUG-027: reflections in water follow the head
+Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 2 | Reported: 2026-12-22 (20:05 session)
+- User: "the screen space reflections in the water follow your head movement, which isn't right."
+- Cause: not screen space (the game's own setting for that is off). Water, puddles and shiny things mirror a fixed picture of the surroundings, and sun and moon glare is added by the light passes. Both use the direction to the eye as if the mirrored thing were endlessly far away, so on a desk-size world they slide with the head.
+- Fix: render.steady_reflections (default on; switched live), src/core/shader_scan.h and src/render/reflections.*: in the pixel shaders that do this, the one "normalise(-place)" gets an offset from the eye to the game camera. Fog, depth, lamps and shadows keep the eye's place.
+- Check: head 0.4 m sideways, puddle in Bree, ground lined up: mean difference 14.0 off, 4.6 on. Hiding the moonlight pass confirmed where the glare comes from.
+- Tried first and dropped: swapping c8 (used for fog height only) and the view matrix (also moves fog and depth).
+- Left over (sev-4): 7 shaders of one rarer kind of see-through water, and the light passes without glare, are unchanged. Open water (lake, river) was not looked at.
