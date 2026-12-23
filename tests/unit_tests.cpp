@@ -279,44 +279,49 @@ int main() {
         CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
     }
 
-    // vr.recover_reserve: a pretend SteamVR where only pause `works` refills the reserve
+    // vr.recover_reserve: a pretend SteamVR where a stop of `works` seconds or more refills the reserve
     {
-        struct Run { int pauses = 0, wins = 0; double wonAt = -1, last = 0; };
-        const auto play = [](int works, bool recover, bool test, bool everHeld, double loseAt, double dashboardAt, double secs) {
+        struct Run { int blinks = 0, wins = 0; double wonAt = -1, last = 0; };
+        const auto play = [](double works, bool recover, bool everHeld, double loseEvery, double dashboardAt, double secs, bool blinkUnfocuses) {
             ReserveKeeper k;
             Run r;
             bool held = everHeld;
             const double dt = 1.0 / 72;
+            double lose = loseEvery, unfocusedUntil = -1;
             for (double t = 0; t < secs; t += dt) {
-                if (loseAt > 0 && t >= loseAt && t < loseAt + dt) held = false;
-                const bool focused = !(dashboardAt > 0 && t >= dashboardAt && t < dashboardAt + 2);
-                if (!focused) held = true;
-                ReservePause p{0, false};
+                if (loseEvery > 0 && t >= lose) held = false, lose += loseEvery;
+                const bool dash = dashboardAt > 0 && t >= dashboardAt && t < dashboardAt + 2;
+                if (dash) held = true;
+                ReservePause p{0, 0};
                 std::string note;
-                if (k.Frame(t, held, focused, recover, test, p, note)) {
-                    ++r.pauses, r.last = t;
-                    if (p.periods < 1.0) held = false;  // the test's own pause loses it
-                    else if (works >= 0 && p.periods == kReservePauses[works].periods && p.beforeEnd == kReservePauses[works].beforeEnd) held = true;
+                if (k.Frame(t, held, !dash && t >= unfocusedUntil, recover, false, p, note)) {
+                    ++r.blinks, r.last = t;
+                    t += p.seconds;
+                    if (blinkUnfocuses) unfocusedUntil = t + 0.5;
+                    if (works > 0 && p.seconds >= works) held = true;
                 }
                 if (note.rfind("won back", 0) == 0) ++r.wins, r.wonAt = t;
             }
             return r;
         };
-        Run r = play(-1, true, false, true, -1, -1, 600);
-        CHECK(r.pauses == 0);  // smooth all along: never touches anything
-        r = play(-1, true, false, false, -1, -1, 600);
-        CHECK(r.pauses == 0);  // never had a reserve: nothing to win back
-        r = play(2, false, false, true, 100, -1, 200);
-        CHECK(r.pauses == 0);  // switched off
-        r = play(2, true, false, true, 100, -1, 200);
-        CHECK(r.pauses == 3 && r.wins == 1 && r.wonAt < 107);  // third pause works
-        r = play(-1, true, false, true, 100, -1, 170);
-        CHECK(r.pauses == kReservePauseCount);  // nothing works: rests, no steady stutter
-        r = play(-1, true, false, true, 100, 105, 400);
-        CHECK(r.pauses <= 3 && r.last < 105);  // the dashboard refilled it: stops trying
-        r = play(4, true, true, true, -1, -1, 400);
-        CHECK(r.wins == ReserveKeeper::kTestLosses);  // the test ends by itself
-        CHECK(r.last < 240);
+        Run r = play(0.85, true, true, -1, -1, 600, false);
+        CHECK(r.blinks == 0);  // smooth all along: never touches anything
+        r = play(0.85, true, false, -1, -1, 600, false);
+        CHECK(r.blinks == 0);  // never had a reserve: nothing to win back
+        r = play(0.85, false, true, 100, -1, 190, false);
+        CHECK(r.blinks == 0);  // switched off
+        r = play(0.85, true, true, 100, -1, 190, false);
+        CHECK(r.blinks == 1 && r.wins == 1 && r.wonAt < 103);  // as measured: one blink
+        r = play(0.85, true, true, 100, -1, 190, true);
+        CHECK(r.blinks == 1);  // SteamVR taking the focus during the blink is fine
+        r = play(1.3, true, true, 100, -1, 190, false);
+        CHECK(r.blinks == 2 && r.wins == 1);  // needs the longer one
+        r = play(-1, true, true, 100, -1, 3000, false);
+        CHECK(r.blinks == kBlinkCount);  // nothing works: gives up
+        r = play(0.85, true, true, 5, -1, 600, false);
+        CHECK(r.blinks <= 11);  // a bad link: at most one blink a minute
+        r = play(0.85, true, true, 100, 100.5, 190, false);
+        CHECK(r.blinks == 0);  // the dashboard refilled it first
     }
 
     // camera.settle_cameras_alone: Bilbo's hall, 28 cameras after loading's 17

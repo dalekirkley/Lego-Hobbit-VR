@@ -1,0 +1,76 @@
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1052,12 +1052,16 @@
+ 
+     // LEGO Hobbit VR (patch 0019, BUG-015): one short deliberate pause
+     void DoPlannedPause() {
+-        if (plannedPause_.periods <= 0) return;
+-        const double us = plannedPause_.periods * framePeriodUs_;
+-        plannedPause_ = {0, false};
++        // patch 0021: the blink's long stop (after its black pictures), or the test's one late picture
++        const double us = plannedPause_.seconds > 0 ? plannedPause_.seconds * 1e6 : plannedPause_.nudge * framePeriodUs_;
++        plannedPause_ = {0, 0};
++        if (us <= 0) return;
+         const auto start = SteadyClock::now();
+         while (static_cast<double>(MicrosecondsSince(start)) < us) {
+-            if (us - static_cast<double>(MicrosecondsSince(start)) > 3000) Sleep(1);
++            if (us - static_cast<double>(MicrosecondsSince(start)) > 3000) {
++                Sleep(1);
++                if (ipcBridge_) ipcBridge_->Tick();  // the game sees that we are still here
++            }
+             else YieldProcessor();
+         }
+     }
+@@ -1066,12 +1070,17 @@
+         if (!options_.recoverReserve) return;
+         std::string note;
+         const double now = static_cast<double>(MicrosecondsSince(keeperStart_)) / 1e6;
+-        lhobvr::ReservePause pause{0, false};
++        lhobvr::ReservePause pause{0, 0};
+         if (reserveKeeper_.Frame(now, reserve_, lifecycle_.State() == XrLifecycleState::Focused, true,
+                                  options_.reserveTest, pause, note)) {
+             plannedPause_ = pause;
+             std::ostringstream m;
+-            m << "pause of " << pause.periods << " frames " << (pause.beforeEnd ? "before hand-over" : "before wait");
++            if (pause.seconds > 0) {
++                blackFrames_ = 6;  // patch 0021: black first, so no frozen picture sticks to the head
++                m << "black blink of " << pause.seconds << " s to win the reserve picture back";
++            } else {
++                m << "test: one picture " << pause.nudge << " frames late";
++            }
+             logger_.Write("INFO", "lhobvr_recover", m.str());
+         }
+         if (!note.empty()) logger_.Write("INFO", "lhobvr_recover", note);
+@@ -1112,7 +1121,7 @@
+             ProtectFrameLoop();
+         }
+         if (ipcBridge_) ipcBridge_->SetDropOldPairs(options_.dropOldPairs);  // patch 0018
+-        if (!plannedPause_.beforeEnd) DoPlannedPause();
++        if (plannedPause_.seconds > 0 && blackFrames_ == 0) DoPlannedPause();  // patch 0021
+         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
+         XrFrameState frameState{XR_TYPE_FRAME_STATE};
+         CheckXr(instance_, xrWaitFrame(session_, &waitInfo, &frameState),
+@@ -1654,7 +1663,12 @@
+         endInfo.environmentBlendMode = blendMode_;
+         endInfo.layerCount = layerCount;
+         endInfo.layers = layerCount == 0 ? nullptr : layers;
+-        if (plannedPause_.beforeEnd) DoPlannedPause();
++        if (blackFrames_ > 0) {  // patch 0021
++            --blackFrames_;
++            endInfo.layerCount = 0;
++            endInfo.layers = nullptr;
++        }
++        if (plannedPause_.nudge > 0) DoPlannedPause();
+         const auto endFrameStart = SteadyClock::now();
+         CheckXr(instance_, xrEndFrame(session_, &endInfo), "xrEndFrame");
+         const std::uint64_t endFrameMicroseconds =
+@@ -2529,7 +2543,8 @@
+     // patch 0017
+     bool protected_{false};
+     lhobvr::ReserveKeeper reserveKeeper_;  // patch 0019
+-    lhobvr::ReservePause plannedPause_{0, false};
++    lhobvr::ReservePause plannedPause_{0, 0};
++    int blackFrames_{0};  // patch 0021
+     double framePeriodUs_{13889.0};
+     SteadyClock::time_point keeperStart_{SteadyClock::now()};
+     bool reserve_{false};
