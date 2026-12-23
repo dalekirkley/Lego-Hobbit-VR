@@ -37,7 +37,6 @@ Version 0.9.0 is built and in its final headset check. **There is no download ye
 
 **Known problems**
 - Movement can turn uneven after a long session. The mod usually corrects it by itself with a very short black blink.
-- While a bow is drawn, a faint blue glow shows near the middle of the HUD panel. The minimap is drawn too wide.
 - Looking up or down with the stick does nothing in 3D: look with your head.
 
 ## Requirements

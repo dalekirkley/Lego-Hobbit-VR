@@ -17,6 +17,7 @@
 // in the flat picture. Live: switching the flag off brings the old HUD back.
 // Needs the D3D9Ex device (vr.d3d9ex). Not with diagnostics.recon (same hooks).
 #include "render/hud_panel.h"
+#include "render/camera_hook.h"
 #include "render/player_marker.h"
 #include "render/reflections.h"
 #include "render/target_ring.h"
@@ -111,6 +112,7 @@ std::map<IDirect3DVertexShader9*, int> g_vsIds;
 IDirect3DVertexShader9* g_tail[48] = {};  // shaders of the last draws this frame (any picture)
 IDirect3DSurface9* g_tailRT[48] = {};     // ...and the picture each went into
 unsigned g_tailN = 0;
+DWORD g_gameSrcBlend = D3DBLEND_ONE;
 DWORD g_gameDestBlend = D3DBLEND_ZERO;  // the game's colour blend (D3DRS_DESTBLEND)
 bool g_additiveAlpha = false;           // our alpha blend is "leave alpha alone" right now
 bool g_survey = false;                    // recording the survey this frame (one frame every 10 s)
@@ -207,7 +209,45 @@ Hud Classify() {
 }
 
 // developer check (with lhobvr_hudshot and diagnostics.recon): what each HUD draw of one picture is given
+// hud.flare_in_world (BUG-030): a bright light's lens flare (the glow of a drawn
+// bow) is drawn with the HUD: 12 discs of 100 triangles and one square, added on
+// top (ONE/ONE), placed straight in screen space (identity viewProj). It belongs
+// on the light in each eye's picture, not on the panel.
+bool g_flareOn = true;
+bool g_wasFlare = false;  // the HUD draw before this one was part of a flare
+bool ScreenSpace() {  // placed straight on the screen: viewProj is the identity
+    float m[16];
+    if (FAILED(g_dev->GetVertexShaderConstantF(0, m, 4))) return false;
+    for (int i = 0; i < 16; ++i)
+        if (m[i] != (i % 5 == 0 ? 1.0f : 0.0f)) return false;
+    return true;
+}
+bool IsFlare(UINT prims) {
+    return g_flareOn && (prims == 100 || (prims == 2 && g_wasFlare)) && g_gameSrcBlend == D3DBLEND_ONE &&
+           g_gameDestBlend == D3DBLEND_ONE && ScreenSpace();
+}
+
+// hud.minimap_shape (BUG-031): the game shapes its round minimap (one strip of 27
+// triangles) with the main camera's height/width, which is the headset's here, so
+// it came out 16/9 too wide. Drawn through a narrower viewport, its left edge kept.
+bool g_mapOn = true;
+constexpr UINT kMapTriangles = 27;
+constexpr float kMapLeft = 0.0214f;  // its left edge, part of the panel's width
+bool MapViewport(const char* kind, UINT prims, D3DVIEWPORT9& vp, D3DVIEWPORT9& old) {
+    if (!g_mapOn || prims != kMapTriangles || kind[1] != 'P' || kind[2] != 0 || !ScreenSpace()) return false;
+    float fov, game, used;
+    if (!camera_hook::GameLens(fov, game) || !camera_hook::UsedLens(fov, used) || used <= 0.0f) return false;
+    const float s = game / used;
+    if (!(s > 0.2f && s < 0.99f) || FAILED(g_dev->GetViewport(&old))) return false;
+    vp = old;
+    vp.Width = static_cast<DWORD>(old.Width * s + 0.5f);
+    vp.X = old.X + static_cast<DWORD>(old.Width * kMapLeft * (1.0f - s) + 0.5f);
+    return true;
+}
+
 int g_dumpDraws = 0;  // 1 = the next left-eye picture
+int g_onlyDraw = 0;   // dev.hud_only_draw: show just this HUD draw of each picture (0 = all)
+int g_drawIdx = 0;    // HUD draws so far in this picture
 void DumpDraw(const char* kind, UINT prims) {
     static float c[256][4];
     g_dev->GetVertexShaderConstantF(0, &c[0][0], 256);
@@ -238,6 +278,29 @@ HRESULT Route(const char* kind, UINT prims, F draw) {
         target_ring::Restore(g_dev, old);
         return hr;
     }
+    if (route != Hud::NotHud) {
+        ++g_drawIdx;
+        if (g_dumpDraws && route == Hud::Draw) {
+            D3DVIEWPORT9 v = g_gameVP;
+            DWORD sb = 0, db = 0;
+            g_dev->GetRenderState(D3DRS_SRCBLEND, &sb), g_dev->GetRenderState(D3DRS_DESTBLEND, &db);
+            float m[32];
+            g_dev->GetVertexShaderConstantF(0, m, 8);
+            LOG_I("hud_draw: #%d viewport %lu,%lu %lux%lu blend %lu/%lu viewProj [%.4g %.4g %.4g %.4g | %.4g %.4g %.4g %.4g | %.4g %.4g %.4g %.4g | %.4g %.4g %.4g %.4g]", g_drawIdx,
+                  v.X, v.Y, v.Width, v.Height, sb, db, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
+        }
+        if (g_onlyDraw && g_drawIdx != g_onlyDraw) return D3D_OK;
+        g_wasFlare = IsFlare(prims);
+        if (g_wasFlare) {  // into this eye's own picture
+            EndRedirect();
+            if (prims == 2 && live_config::Get()->GetBool("dev.ring_log")) {
+                float w[16];
+                g_dev->GetVertexShaderConstantF(48, w, 4);
+                LOG_I("hud_panel: flare eye %d at %.4f %.4f size %.4f", tabletop::FrameEye(), w[12], w[13], w[0]);
+            }
+            return draw();
+        }
+    }
     switch (route) {
         case Hud::NotHud:
             if (g_redirected) EndRedirect();
@@ -259,6 +322,14 @@ HRESULT Route(const char* kind, UINT prims, F draw) {
             MatchAlphaToBlend();
             ++g_draws;
             if (g_dumpDraws) DumpDraw(kind, prims);
+            if (D3DVIEWPORT9 vp{}, old{}; MapViewport(kind, prims, vp, old)) {
+                g_setVP(g_dev, &vp);
+                const HRESULT hr = draw();
+                g_setVP(g_dev, &old);
+                static bool said = false;
+                if (!said) said = true, LOG_I("hud_panel: minimap found - drawn in its own shape (hud.minimap_shape)");
+                return hr;
+            }
             return draw();
     }
 }
@@ -300,6 +371,7 @@ HRESULT STDMETHODCALLTYPE HSetRT(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9
 }
 HRESULT STDMETHODCALLTYPE HSetRS(IDirect3DDevice9* d, D3DRENDERSTATETYPE s, DWORD v) {
     if (s == D3DRS_DESTBLEND) g_gameDestBlend = v;
+    if (s == D3DRS_SRCBLEND) g_gameSrcBlend = v;
     int i;
     if (ForcedIndex(s, i)) {
         g_gameRS[i] = v;
@@ -487,6 +559,8 @@ void OnPresent() {
     EndRedirect();
     g_flag = live_config::Get()->GetBool("hud.panel");
     g_rightScratch = live_config::Get()->GetBool("hud.panel_right_eye_draw");
+    g_mapOn = live_config::Get()->GetBool("hud.minimap_shape");
+    g_flareOn = live_config::Get()->GetBool("hud.flare_in_world");
     const auto cfg = live_config::Get();
     g_show = cfg->GetBool("hud.panel_show");
     g_share->distance = static_cast<float>(cfg->GetFloat("hud.panel_distance"));  // the headset program reads these every frame
@@ -511,6 +585,8 @@ void OnPresent() {
         g_pending = false;
     }
     g_captured = false;
+    g_drawIdx = 0;
+    g_onlyDraw = cfg->GetInt("dev.hud_only_draw");
     static DWORD logTick = 0;
     const DWORD t = GetTickCount();
     if (t - logTick >= 10000) {

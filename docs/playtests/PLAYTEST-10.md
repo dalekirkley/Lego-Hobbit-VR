@@ -14,8 +14,9 @@
 | 5 | Turn Free Camera off. | You're back at the game's camera. | |
 | 6 | Hold both grips and both triggers for two seconds, play a minute, then swap back. | Both controllers buzz; the buttons change sides. | |
 | 7 | Hold the left grip and press the left stick in. | A short buzz. The game carries on. | |
-| 8 | Pause > Quit to Windows. | The game closes without a crash message. | |
-| 9 | Comfort check. | Tell me: fine / slightly off / uncomfortable. | |
+| 8 | Look at the minimap, then draw a bow (Tauriel, Legolas). | The map is round, not stretched. No blue glow floating on the HUD panel. | |
+| 9 | Pause > Quit to Windows. | The game closes without a crash message. | |
+| 10 | Comfort check. | Tell me: fine / slightly off / uncomfortable. | |
 
 When you're done, close SteamVR and reply "PLAYTEST-10 done", with anything that was wrong.
 

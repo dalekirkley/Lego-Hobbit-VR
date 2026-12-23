@@ -118,8 +118,6 @@ KNOWN PROBLEMS
 --------------
 - Movement can turn uneven after a long session. The mod usually corrects it
   by itself with a very short black blink.
-- While a bow is drawn, a faint blue glow shows near the middle of the HUD
-  panel. The minimap is drawn too wide.
 - Looking up or down with the stick does nothing in 3D: look with your head.
 - Split-screen for two players is not in 3D and has not been tested.
 

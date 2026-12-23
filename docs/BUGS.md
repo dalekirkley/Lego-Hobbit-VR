@@ -268,7 +268,7 @@ Status: verified by the user in the headset, 2026-12-22 ("both fixed") | Severit
 - Cause (measured in the test game): the dial, the hearts and the portrait are 3D icons with camera records of their own. The mod gave those records the headset eye's view and lens, so on the HUD panel the dial slid about three times as far as the head turned and was squashed, and the hearts and portrait were not on the panel at all.
 - Fix: hud.dial_steady (default on): the three records (dial place, dial, hearts and portrait) keep the game's own view and lens. They are known by the code that asks for them (exe+5010C8, B9536B, A8638D), found by leaving one record at a time alone. Pretend-head check: the dial is round and in the same place at 20 degrees left/right, 12 up and 20 tilted; hearts and portrait show; the world picture is unchanged.
 - Tried first and dropped: hanging the dial in the room; telling its record by the near distance 0.10 (scene passes use it too).
-- Left over (sev-4): the minimap is drawn too wide on the panel. Its shape follows a scene record that must keep the headset's lens.
+- Left over: the minimap is drawn too wide on the panel -> BUG-031.
 
 ### BUG-025: barrel roll when the head moves side to side
 Status: verified by the user in the headset, 2026-12-22 ("both fixed") | Severity: 1 (possible nausea) | Stage: 2 | Reported: 2026-12-22 (18:55 session)
@@ -313,9 +313,26 @@ Status: verified by the user in the headset, 2026-12-23 ("all fixed") | Severity
 - Cause (same as Harry Potter's BUG-018): the bow's turning cross is a flat square 1 unit in front of the game's camera, drawn with the HUD. In the headset it sat on the HUD panel, not on the target.
 - Fix: render.target_ring_depth, render.target_ring_face_eye (default on), src/render/target_ring.*, ported from Harry Potter: the depth of the scene is measured along the line from the game camera through the mark, and the mark is drawn there for each eye. Difference from Harry Potter: here the game finds the spot with its own camera, not the eye's.
 - Check (test game, Tauriel's bow at Ravenhill): the mark stays on the same stone of the wall, 6 units away, with the head 25 cm left and right and turned 15 degrees. Only the bow was tried; a mark locked on an enemy and Bilbo's thrown stones were not.
-- Left over (sev-4): the faint blue glow while the bow is drawn is still on the HUD panel, near its middle.
+- Left over: the faint blue glow while the bow is drawn -> BUG-030.
 
 ### BUG-029: looking up or aiming tips the whole world
 Status: verified by the user in the headset, 2026-12-23 ("all fixed") | Severity: 2 (comfort) | Stage: 2 | Found by the test for BUG-028, 2026-12-22
 - Cause: the frame's first camera is not tilted, the ones that draw the scene are. The mod kept the difference, so the world tipped (8 degrees in the test) and stayed tipped after aiming.
 - Fix: play.ignore_camera_tilt (default on), OnlyTilted in src/render/view_math.h. Checked in the test game with the switch on and off.
+
+### BUG-030: a blue glow floats on the HUD panel while a bow is drawn
+Status: fixed, waiting for the user's headset check | Severity: 4 | Stage: 10 | Reported: Claude, 2026-12-22
+- Cause: it is the lens flare of the bow's light: 12 discs and one square, added on top and placed in screen space, drawn after the final filter like the HUD.
+- Fix: hud.flare_in_world (default on), src/render/hud_panel.cpp: those draws go into each eye's own picture. The game already places them with that eye's camera.
+- Check (test game, Tauriel): on the bow in both eyes with the head 25 cm left and right and turned 15 degrees, about 0.02 of the picture apart between the eyes. Other bright lights were not tried.
+
+### BUG-031: the minimap is too wide
+Status: fixed, waiting for the user's headset check | Severity: 4 | Stage: 10 | Reported: Claude, 2026-12-22
+- Cause: the game shapes the map (one strip of 27 triangles in screen space) with the main camera's height/width, which is the headset's square lens: 16/9 too wide, measured against the flat picture.
+- Fix: hud.minimap_shape (default on): drawn through a viewport narrowed by game lens / headset lens, left edge kept.
+
+### BUG-032: the snapshot button did nothing in the first 0.9.0 package
+Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 10 | Reported: Claude, 2026-12-23
+- Cause: tools/gen_schema.py leaves out settings of a later stage than built_through_stage (2); input.snapshot_button was marked stage 10, so it read as off. Claude's test took the snapshot with a trigger file, not the button.
+- Fix: built_through_stage is 10; the build now stops if the code reads a setting the table lacks. The unused cutscene.screen was removed.
+- Not checked: the button itself (the pretend headset has no controllers).

@@ -1,6 +1,6 @@
 {
   "$comment": "Every tunable and feature flag. 'stage' is the stage that builds it; tools/gen_schema.py only hands the mod settings up to 'built_through_stage', so lhobvr.ini never shows a setting that does nothing. Never add a setting in code without adding it here.",
-  "built_through_stage": 2,
+  "built_through_stage": 10,
   "settings": {
     "features.vr_enabled": {
       "type": "bool",
@@ -421,13 +421,6 @@
       "section": "HUD",
       "label": "HUD panel: how wide (metres; the game's whole screen layout, mostly see-through; VR Options > HUD Size)",
       "stage": 2
-    },
-    "cutscene.screen": {
-      "type": "bool",
-      "default": true,
-      "section": "Cutscenes",
-      "label": "Cutscenes on a screen in front of you",
-      "stage": 8
     },
     "cutscene.screen_3d": {
       "type": "bool",
@@ -1101,6 +1094,15 @@
       "label": "Turn the aiming marks to face you (they are drawn facing the game's camera)",
       "stage": 2
     },
+    "dev.hud_only_draw": {
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 500,
+      "section": "Developer",
+      "label": "Developer: show only this HUD draw of each picture (0 = all)",
+      "stage": 10
+    },
     "dev.ring_log": {
       "type": "bool",
       "default": false,
@@ -1114,6 +1116,20 @@
       "section": "HUD",
       "label": "No blue ring on the ground under the character you are playing",
       "stage": 2
+    },
+    "hud.flare_in_world": {
+      "type": "bool",
+      "default": true,
+      "section": "HUD",
+      "label": "The glow of a bright light (a drawn bow) is drawn on the light, not on the HUD panel (BUG-030)",
+      "stage": 10
+    },
+    "hud.minimap_shape": {
+      "type": "bool",
+      "default": true,
+      "section": "HUD",
+      "label": "The minimap keeps its round shape on the HUD panel (BUG-031)",
+      "stage": 10
     },
     "hud.dial_steady": {
       "type": "bool",
