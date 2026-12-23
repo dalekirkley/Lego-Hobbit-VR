@@ -338,9 +338,17 @@ Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 10 | 
 - Not checked: the button itself (the pretend headset has no controllers).
 
 ### BUG-033: two large black bars across the view in a quick cutscene
-Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 10 | Reported: user, 2026-12-23 (bonus level Friend or Foe)
+Status: fixed; user, 2026-12-23: "Works better now" | Severity: 3 | Stage: 10 | Reported: user, 2026-12-23 (bonus level Friend or Foe)
 - User: "there is a point where a quick cutscene has two large black bars in the middle of the screen."
 - Cause: the game draws its cinema bars as two black strips after the final filter, where everything counts as HUD, so in 3D they land on the HUD panel. In the user's log the game cut to a cutscene at 11:04:54.92 and the cinema screen came at 11:04:55.38: about half a second of 3D.
 - Fix: cutscene.bars_detect (default on), src/render/cinema_bars.h: the two strips are recognised by their shape, never drawn in 3D, and mean "cutscene" at once (no 0.25 s wait). This also covers short scenes the camera count misses (D-015).
 - Checked in the test game: bars found through the opening cutscene and the start of On the Doorstep; none in 78 s of play there. dev.fake_cinema_bars draws the same strips during play: on the panel with the fix off, straight to the cinema screen with it on, back to 3D after.
 - Not checked: the scene in Friend or Foe itself.
+
+### BUG-034: the game starts without VR focus (Resume needed in the SteamVR menu)
+Status: likely cause found, waiting for the user to switch a SteamVR setting back on | Severity: 3 | Stage: 10 | Reported: user, 2026-12-23
+- User: "it doesn't start with VR focus and I have to bring up the SteamVR menu and select resume to get focus."
+- Evidence: the SteamVR menu is open when the game is started from it, and it stays open until "return_to_game" (2026-12-23 11:48:47). The headset program is VISIBLE at 11:48:43.3 and FOCUSED at 11:48:47.5. Delays since 2026-12-21 13:04 are 2 to 18 s; before that mostly about 0.05 s.
+- Likely cause: SteamVR's setting dashboard.autoShowGameTheater (default on) is off. SteamVR's own menu code closes the menu when a started game's frame appears, but only with that setting on. It was switched off around 13:00 on 2026-12-21 as a try for BUG-010, which it did not fix (vr.show_game_window off did), and it was never switched back.
+- Fix: switch it back on in SteamVR. No mod change; other players have it on by default.
+- Not proven: every earlier run with it on also had the game window visible. If the curved second screen (BUG-010) returns, switch it off again and close the menu from the mod instead.
