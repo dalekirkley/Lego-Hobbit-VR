@@ -559,9 +559,9 @@
     },
     "vr.recover_reserve": {
       "type": "bool",
-      "default": true,
+      "default": false,
       "section": "VR",
-      "label": "When SteamVR loses the picture it holds in reserve (motion judders from then on), win it back with one short pause (BUG-015; next start)",
+      "label": "When SteamVR loses the picture it holds in reserve (motion judders from then on), try to win it back with one short pause (did not work in the headset; off; BUG-015; next start)",
       "stage": 2
     },
     "dev.reserve_test": {
