@@ -145,9 +145,15 @@ void FakeRequest(FearVrRenderRequest& out) {
         }
     }
     // dev.fake_head_x: move the pretend head sideways (metres), live
-    const float hx = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_x"));
+    float hx = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_x"));
+    // dev.fake_head_sway / _sway_yaw: a head that never stands still, one swing in 2 s (BUG-027)
+    LARGE_INTEGER sf;
+    QueryPerformanceFrequency(&sf);
+    const float swing = static_cast<float>(std::sin(3.14159265 * static_cast<double>(time_scale::RealQpc()) / static_cast<double>(sf.QuadPart)));
+    hx += swing * static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_sway"));
     // dev.fake_head_yaw / _pitch: turn the pretend head (degrees, live; positive = left / up)
-    const float yaw = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_yaw")) * 0.0174533f;
+    const float yaw = (static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_yaw")) +
+                       swing * static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_sway_yaw"))) * 0.0174533f;
     const float pitch = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_pitch")) * 0.0174533f;
     const float roll = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_roll")) * 0.0174533f;
     const float cy = std::cos(yaw * 0.5f), sy = std::sin(yaw * 0.5f), cp = std::cos(pitch * 0.5f), sp = std::sin(pitch * 0.5f);

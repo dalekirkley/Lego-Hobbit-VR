@@ -62,6 +62,8 @@ void Tool() {
     if (GetFileAttributesW(trig.c_str()) != INVALID_FILE_ATTRIBUTES) DeleteFileW(trig.c_str()), g_list = true;
 }
 
+unsigned g_mirrorDraws = 0;  // render.water_mirror_camera at work
+float g_mirrorOff = 0.0f;
 unsigned g_swaps = 0, g_frames = 0, g_seen = 0, g_seenVS = 0;
 
 }  // namespace
@@ -117,6 +119,9 @@ void OnPresent() {
         LOG_I("reflections: %u mirroring surfaces kept steady in the last 1440 frames (%zu of %u pixel shaders changed; camera check %.3f)",
               g_swaps, g_mirrors.size(), g_seen, g_disagree);
         g_swaps = 0, g_disagree = 0.0f;
+        if (g_mirrorDraws)
+            LOG_I("reflections: %u of them in the picture still water mirrors; its camera was at most %.2f from below the eye", g_mirrorDraws, g_mirrorOff);
+        g_mirrorDraws = 0, g_mirrorOff = 0.0f;
     }
 }
 
@@ -131,14 +136,27 @@ void BeforeDraw(IDirect3DDevice9* dev) {
     float v[16];           // rows: place * v = place relative to the viewer
     if (g_on && SUCCEEDED(dev->GetVertexShaderConstantF(kViewReg, v, 4))) {
         bool eyeView = true;
+        // drawn from below the eye for still water: then the game camera's place below too
+        float gameY = g_game[1];
+        {
+            float e[3];
+            for (int j = 0; j < 3; ++j) e[j] = -(v[12] * v[4 * j] + v[13] * v[4 * j + 1] + v[14] * v[4 * j + 2]);
+            const float side = std::hypot(e[0] - g_eye[0], e[2] - g_eye[2]);
+            if (v[5] < 0.0f && side < 5.0f) ++g_mirrorDraws, g_mirrorOff = (std::max)(g_mirrorOff, side);  // turned over
+            if (e[1] < g_eye[1] - 0.05f && side < 1.0f && v[5] < 0.0f) gameY = e[1] + g_eye[1] - g_game[1];
+        }
         for (int i = 0; i < 3; ++i) {
-            const float eye = g_eye[0] * v[i] + g_eye[1] * v[4 + i] + g_eye[2] * v[8 + i] + v[12 + i];
-            if (!(std::fabs(eye) < 0.05f)) eyeView = false;  // another camera (surround picture, HUD icon)
-            offset[i] = -(g_game[0] * v[i] + g_game[1] * v[4 + i] + g_game[2] * v[8 + i]) - v[12 + i];
+            const float eyeY = gameY == g_game[1] ? g_eye[1] : gameY + g_game[1] - g_eye[1];
+            const float eye = g_eye[0] * v[i] + eyeY * v[4 + i] + g_eye[2] * v[8 + i] + v[12 + i];
+            // Another camera (surround picture, HUD icon) is far off. While the character
+            // walks the eye's own camera is up to ~0.2 away: it starts from a newer place
+            // of the game camera than the one known here.
+            if (!(std::fabs(eye) < 5.0f)) eyeView = false;
+            offset[i] = -(g_game[0] * v[i] + gameY * v[4 + i] + g_game[2] * v[8 + i]) - v[12 + i];
         }
         if (eyeView) {
             ++g_swaps;
-            for (int i = 0; i < 3; ++i) g_disagree = (std::max)(g_disagree, std::fabs(offset[i] - g_offset[i]));
+            for (int i = 0; i < 3 && gameY == g_game[1]; ++i) g_disagree = (std::max)(g_disagree, std::fabs(offset[i] - g_offset[i]));
         } else {
             offset[0] = offset[1] = offset[2] = 0.0f;
         }

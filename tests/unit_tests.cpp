@@ -340,6 +340,44 @@ int main() {
 
     // render.steady_reflections: the change to a mirroring pixel shader
     {
+    {   // render.water_mirror_camera: what still water mirrors, drawn for an eye
+        const float p = -0.11f, yaw = 0.6f, cp = std::cos(p), sp = std::sin(p), cy = std::cos(yaw), sy = std::sin(yaw);
+        const float game[16] = {cy, 0, -sy, 0, -sy * sp, cp, -cy * sp, 0, sy * cp, sp, cy * cp, 0, 190, 18, 249, 1};
+        const float eye[16] = {0.8f, 0, -0.6f, 0, 0, 1, 0, 0, 0.6f, 0, 0.8f, 0, 191, 19, 250, 1};
+        for (const float side : {1.0f, -1.0f}) {  // up kept or turned over by the game
+            float cam[16], out[16], level = 0;
+            memcpy(cam, game, sizeof(cam));
+            FlipHeight(cam, 13);
+            for (int i = 4; i < 7; ++i) cam[i] *= side;
+            CHECK(IsWaterMirror(cam, game, level) && std::fabs(level - 13) < 1e-3f);
+            WaterMirrorOf(out, cam, game, eye, level);
+            CHECK(std::fabs(out[12] - 191) < 1e-3f && std::fabs(out[13] - 7) < 1e-3f && std::fabs(out[14] - 250) < 1e-3f);
+            CHECK(std::fabs(out[8] - 0.6f) < 1e-5f && std::fabs(out[9]) < 1e-5f && std::fabs(out[5] + side) < 1e-5f && std::fabs(out[0] - 0.8f) < 1e-5f);
+        }
+        float level = 0, other[16];
+        CHECK(!IsWaterMirror(game, game, level));
+        memcpy(other, game, sizeof(other));
+        other[13] -= 3;  // only lower
+        CHECK(!IsWaterMirror(other, game, level));
+    }
+
+    // play.ignore_camera_tilt: the player's camera, tilted (values from the game, 2026-12-22)
+    {
+        const float main[16] = {0.829f, 0, 0.559f, 0, -0.036f, 0.998f, 0.054f, 0, -0.558f, -0.065f, 0.827f, 0, 193.724f, 18.296f, 249.685f, 1};
+        const float up[16] = {0.829f, 0, 0.559f, 0, 0.047f, 0.997f, -0.069f, 0, -0.557f, 0.083f, 0.826f, 0, 193.721f, 18.296f, 249.684f, 1};
+        float a[16], b[16], inv[16], rel[16], other[16];
+        CHECK(OnlyTilted(up, main, a, b));
+        InvertRigid(inv, b), MatMul(rel, a, inv);
+        for (int i = 0; i < 11; ++i) CHECK(std::fabs(rel[i] - (i % 5 == 0 ? 1.0f : 0.0f)) < 2e-3f);
+        CHECK(std::fabs(a[8] + 0.559f) < 2e-3f && std::fabs(a[10] - 0.829f) < 2e-3f);
+        memcpy(other, up, sizeof(other)), other[13] -= 2;  // somewhere else
+        CHECK(!OnlyTilted(other, main, a, b));
+        memcpy(other, up, sizeof(other)), FlipHeight(other, 18.296f);  // the water's
+        CHECK(!OnlyTilted(other, main, a, b));
+        const float cube[16] = {0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 193.724f, 18.296f, 249.685f, 1};  // a surround picture
+        CHECK(!OnlyTilted(cube, main, a, b));
+    }
+
         using namespace shader_scan;
         std::vector<uint32_t> ps = {0xFFFF0300, 0x0006FFFE}, out;
         ps.resize(8);
@@ -366,23 +404,28 @@ int main() {
         std::vector<uint32_t> w = {0xFFFF0300, 0x000CFFFE};
         w.resize(14);
         std::memcpy(&w[2], "sceneEnvmap_sampler2D depthBuffer_sampler", 42);
-        const uint32_t body[] = {0x02000024, 0x80270003, 0x91E40003,              // nrm r3.xyz, -v3
+        const uint32_t body[] = {0x02000024, 0x80270003, 0x91E40003,              // nrm_pp r3.xyz, -v3
+                                 0x02000024, 0x80070006, 0x80E40002,              // nrm r6.xyz, r2
                                  0x03000008, 0x80040000, 0x80E40006, 0x80E40003,  // dp3 r0.z, r6, r3 (look-through)
-                                 0x03000008, 0x80080002, 0x80E40003, 0x80E40006,  // dp3 r2.w, r3, r6
-                                 0x04000004, 0x80070003, 0x80E40006, 0x81FF0002, 0x80E40003, kEnd};
-        w.insert(w.end(), body, body + 17);
+                                 0x03000008, 0x80080002, 0x80E40003, 0x80E40005,  // dp3 r2.w, r3, r5
+                                 kEnd};
+        w.insert(w.end(), body, body + 15);
         CHECK(ShiftViewer(w.data(), out) == Shift::Surface && out.size() == w.size() + 7);
-        CHECK(std::memcmp(out.data(), w.data(), (14 + 7) * 4) == 0);
-        const uint32_t add[] = {0x03000002, 0x8007001F, 0x90E40003, 0xA0E400DF, 0x02000024, 0x80270003, 0x81E4001F};
-        CHECK(std::memcmp(&out[21], add, sizeof(add)) == 0 && std::memcmp(&out[28], &w[21], 10 * 4) == 0);
-        w[w.size() - 6] = 0x03000005;  // not the known shape
+        const uint32_t want2[] = {0x02000024, 0x8027001E, 0x91E40003, 0x03000002, 0x8007001F, 0x90E40003, 0xA0E400DF,
+                                  0x02000024, 0x80270003, 0x81E4001F, 0x02000024, 0x80070006, 0x80E40002,
+                                  0x03000008, 0x80040000, 0x80E40006, 0x80E4001E, 0x03000008, 0x80080002, 0x80E40003, 0x80E40005, kEnd};
+        CHECK(std::memcmp(&out[14], want2, sizeof(want2)) == 0);
+        w[w.size() - 11] = 0x80270006;  // no look-through test in the known shape
         CHECK(ShiftViewer(w.data(), out) == Shift::None);
 
-        auto other = ps;  // no surround picture
-        other[2] ^= 0xFF, other[4] ^= 0xFF;
+        auto other = ps;  // no direction to the viewer at all
+        other[at + 2] = 0x90E40003;
         CHECK(ShiftViewer(other.data(), out) == Shift::None);
     }
 
+        auto plain = ps;  // lamp glare: no surround picture, still shifted
+        plain[2] ^= 0xFF, plain[4] ^= 0xFF;
+        CHECK(ShiftViewer(plain.data(), out) == Shift::Surface);
     // table.camp_screen: the time-of-day scene measured 2026-12-22
     {
         camp_scene::State s;

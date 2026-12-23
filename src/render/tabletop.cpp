@@ -597,6 +597,37 @@ bool Active() {
     return a;
 }
 
+// This pass's camera for the view that stands in for the main camera.
+void PassCamera(float* out, const float* gameCam, const float* frameMain, const float* view) {
+    // BUG-027: what still water mirrors is drawn from the scene camera turned over in
+    // the surface. Keeping that one's offset from the main camera (below) made it
+    // swing against the head, and the picture in the water with it: it gets the eye
+    // camera of the scene turned over instead. The game sets it up right after the
+    // scene camera it belongs to, which differs a little from the frame's first
+    // one while the view moves.
+    static float s_scene[16], s_sceneView[16];
+    static bool s_haveScene = false;
+    float level = 0.0f;
+    if (s_haveScene && live_config::Get()->GetBool("render.water_mirror_camera") && IsWaterMirror(gameCam, s_scene, level)) {
+        WaterMirrorOf(out, gameCam, s_scene, s_sceneView, level);
+        return;
+    }
+    if (memcmp(gameCam, frameMain, 16 * sizeof(float)) == 0) {
+        memcpy(out, view, 16 * sizeof(float));
+    } else {
+        // keep this pass's offset from the main camera: out = cam * inverse(main) * view
+        float inv[16], rel[16], levelCam[16], levelMain[16];
+        // BUG-029: ...except its tilt, which would tip the whole world in the headset
+        const bool tilted = live_config::Get()->GetBool("play.ignore_camera_tilt") && OnlyTilted(gameCam, frameMain, levelCam, levelMain);
+        InvertRigid(inv, tilted ? levelMain : frameMain);
+        MatMul(rel, tilted ? levelCam : gameCam, inv);
+        MatMul(out, rel, view);
+    }
+    memcpy(s_scene, gameCam, sizeof(s_scene));
+    memcpy(s_sceneView, out, sizeof(s_sceneView));
+    s_haveScene = true;
+}
+
 void Replace(const float* gameCam, const float* frameMain, float* out) {
     if (live_config::Get()->GetBool("table.debug_game_view")) {  // BUG-010 test
         memcpy(out, gameCam, 16 * sizeof(float));
@@ -620,27 +651,12 @@ void Replace(const float* gameCam, const float* frameMain, float* out) {
         memcpy(view, g_movieBase, sizeof(view));
         for (int i = 0; i < 3; ++i) view[12 + i] += view[i] * g_movieSide;
         ReleaseSRWLockExclusive(&g_lock);
-        if (memcmp(gameCam, frameMain, 16 * sizeof(float)) == 0) {
-            memcpy(out, view, sizeof(view));
-        } else {
-            float inv[16], rel[16];
-            InvertRigid(inv, frameMain);
-            MatMul(rel, gameCam, inv);
-            MatMul(out, rel, view);
-        }
+        PassCamera(out, gameCam, frameMain, view);
         return;
     }
     AcquireSRWLockShared(&g_lock);
     g_lastReplaceGen.store(g_viewGen.load());
-    if (memcmp(gameCam, frameMain, 16 * sizeof(float)) == 0) {
-        memcpy(out, g_view, 16 * sizeof(float));
-    } else {
-        // keep this pass's offset from the main camera: out = cam * inverse(main) * view
-        float inv[16], rel[16];
-        InvertRigid(inv, frameMain);
-        MatMul(rel, gameCam, inv);
-        MatMul(out, rel, g_view);
-    }
+    PassCamera(out, gameCam, frameMain, g_view);
     ReleaseSRWLockShared(&g_lock);
 }
 

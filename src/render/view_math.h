@@ -1,4 +1,8 @@
 #pragma once
+#include <cmath>
+#include <initializer_list>
+#include <cstring>
+
 // Small matrix helpers for the game's view matrices.
 // Convention (confirmed from game memory): Direct3D row-vector, row-major
 // 4x4 floats: p_view = p_world * V; rows 0-2 = camera axes in view space,
@@ -25,6 +29,57 @@ inline void MatMul(float* out, const float* a, const float* b) {
 }
 
 // Inverse of a rigid transform (rotation rows 0-2 orthonormal + translation row 3).
+// Is `cam` the camera `main` seen in a level water surface (what the water
+// mirrors is drawn from there)? level: the height of that surface.
+inline bool IsWaterMirror(const float* cam, const float* main, float& level) {
+    level = 0.5f * (cam[13] + main[13]);
+    if (!(cam[13] < main[13] - 0.01f)) return false;
+    if (std::fabs(cam[12] - main[12]) > 0.02f || std::fabs(cam[14] - main[14]) > 0.02f) return false;
+    if (std::fabs(cam[8] - main[8]) > 0.002f || std::fabs(cam[9] + main[9]) > 0.002f || std::fabs(cam[10] - main[10]) > 0.002f) return false;
+    for (int r = 0; r < 8; r += 4) {  // right and up: mirrored too, either way round
+        const float d = cam[r] * main[r] - cam[r + 1] * main[r + 1] + cam[r + 2] * main[r + 2];
+        if (std::fabs(d) < 0.999f) return false;
+    }
+    return true;
+}
+// Is `cam` the player's camera `main` only tilted up or down (looking up with the
+// stick, aiming)? The frame's first camera is not tilted, the ones that draw the
+// scene are. levelCam/levelMain: both without their tilt, so what is left between
+// them is the little they are apart and turned.
+inline bool OnlyTilted(const float* cam, const float* main, float* levelCam, float* levelMain) {
+    for (int i = 12; i < 15; ++i)
+        if (std::fabs(cam[i] - main[i]) > 0.3f) return false;
+    for (const float* m : {cam, main})
+        if (std::fabs(m[1]) > 0.01f || m[5] < 0.3f) return false;                    // leaning sideways or upside down
+    if (cam[0] * main[0] + cam[2] * main[2] < 0.94f) return false;                   // another way round (20 degrees)
+    const float side = cam[0] * cam[10] - cam[2] * cam[8], sideMain = main[0] * main[10] - main[2] * main[8];
+    if (side <= 0 || sideMain <= 0) return false;
+    for (int k = 0; k < 2; ++k) {
+        const float* m = k ? main : cam;
+        float* out = k ? levelMain : levelCam;
+        const float n = std::sqrt(m[0] * m[0] + m[2] * m[2]);
+        const float level[16] = {m[0] / n, 0, m[2] / n, 0, 0, 1, 0, 0, -m[2] / n, 0, m[0] / n, 0, m[12], m[13], m[14], 1};
+        std::memcpy(out, level, sizeof(level));
+    }
+    return true;
+}
+inline void FlipHeight(float* m, float level) {  // the same camera seen in the surface
+    for (int r = 0; r < 12; r += 4) m[r + 1] = -m[r + 1];
+    m[13] = 2.0f * level - m[13];
+}
+// That camera for another view of the same scene (an eye): the eye's own mirror
+// image, turned the way round the game keeps its mirror cameras.
+inline void WaterMirrorOf(float* out, const float* cam, const float* main, const float* view, float level) {
+    float seen[16];
+    memcpy(seen, main, sizeof(seen));
+    FlipHeight(seen, level);
+    memcpy(out, view, 16 * sizeof(float));
+    FlipHeight(out, level);
+    for (int r = 0; r < 12; r += 4)
+        if (cam[r] * seen[r] + cam[r + 1] * seen[r + 1] + cam[r + 2] * seen[r + 2] < 0.0f)
+            for (int i = 0; i < 3; ++i) out[r + i] = -out[r + i];
+}
+
 inline void InvertRigid(float* out, const float* m) {
     float r[16] = {m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, 0, 0, 0, 1};
     for (int j = 0; j < 3; ++j) r[12 + j] = -(m[12] * r[0 + j] + m[13] * r[4 + j] + m[14] * r[8 + j]);
