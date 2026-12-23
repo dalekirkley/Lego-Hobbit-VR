@@ -21,6 +21,7 @@
 #include "render/camera_hook.h"
 #include "schema_gen.h"
 #include "core/map_travel.h"
+#include "core/settle.h"
 #include "reserve_keeper.h"
 
 static int g_failed = 0, g_passed = 0;
@@ -294,6 +295,18 @@ int main() {
         r = play(4, true, true, true, -1, -1, 400);
         CHECK(r.wins == ReserveKeeper::kTestLosses);  // the test ends by itself
         CHECK(r.last < 240);
+    }
+
+    // camera.settle_cameras_alone: Bilbo's hall, 28 cameras after loading's 17
+    {
+        Settle s;
+        unsigned stable = 0;
+        for (int i = 0; i < 100; ++i) if (s.Frame(17, 29)) stable = 17;
+        CHECK(stable == 17);
+        for (int i = 0; i < 29; ++i) CHECK(!s.Frame(28, 29));  // not before 30 frames
+        CHECK(s.Frame(28, 29) && s.Frame(28, 29));
+        CHECK(!s.Frame(10, 29));  // a short dip does not count
+        CHECK(!s.Frame(28, 29));
     }
 
     // table.map_travel_screen: the journeys measured 2026-12-22

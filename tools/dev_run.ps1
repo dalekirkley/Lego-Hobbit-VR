@@ -2,7 +2,7 @@
 # the test profile (own settings and saves, never the player's). Returns once the
 # game draws its first frame. Finish with tools\end_dev.ps1.
 #   tools\dev_run.ps1 -Width 3840 -Height 2160 -RenderThread 0 -Extra 'diagnostics.gpu_time = true'
-param([int]$Width = 1280, [int]$Height = 720, [int]$RenderThread = 1, [string[]]$Extra = @(), [hashtable]$GameSettings = @{}, [switch]$SaveCopy, [switch]$SafeMode, [switch]$Fullscreen)
+param([int]$Width = 1280, [int]$Height = 720, [int]$RenderThread = 1, [string[]]$Extra = @(), [hashtable]$GameSettings = @{}, [switch]$SaveCopy, [string]$SaveFrom = '', [switch]$SafeMode, [switch]$Fullscreen)
 . "$PSScriptRoot\common.ps1"
 Assert-Free
 & "$PSScriptRoot\install.ps1"
@@ -23,7 +23,11 @@ $cloud = Join-Path $GameDir 'lhobvr-test-profile\cloud'
 if ($SaveCopy) {  # play from a copy of the backed-up saves
     Remove-Item $cloud -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $cloud | Out-Null
-    Copy-Item "$Repo\backups\saves\2026-12-20_steam-cloud\remote\*" $cloud -Recurse
+    # -SaveFrom: a folder of tools\backup_saves.ps1 under backups\saves (default: the 2026-12-20 one)
+    $from = "$Repo\backups\saves\2026-12-20_steam-cloud\remote"
+    if ($SaveFrom) { $from = (Get-ChildItem "$Repo\backups\saves\$SaveFrom\steam-cloud\*\remote" -Directory | Select-Object -First 1).FullName }
+    if (-not $from) { throw "no saves in $SaveFrom" }
+    Copy-Item "$from\*" $cloud -Recurse
 }
 New-Item -ItemType Directory -Force "$Repo\build\runs" | Out-Null
 Set-Content "$Repo\build\runs\saves-before.txt" -Value (Get-SaveSums)

@@ -12,6 +12,7 @@
 #include <cstring>
 #include <string>
 
+#include "core/settle.h"
 #include "core/config.h"
 #include "core/entry.h"
 #include "core/time_scale.h"
@@ -602,6 +603,12 @@ void OnPresent() {
     {
         static unsigned candidate = ~0u, stable = 0, shown = ~0u;
         const unsigned c = g_callsLast.load(), r = g_camCallsLast.load(), o = g_camCountLast.load();
+        static Settle cams;
+        const bool camsHeld = cams.Frame(r, 29);
+        if (camsHeld && live_config::Get()->GetBool("camera.settle_cameras_alone") && g_stableRecords.load() != r) {
+            LOG_I("camera_hook: cameras per frame now %u (was %u)", r, g_stableRecords.load());
+            g_stableRecords = r;
+        }
         const unsigned key = ((c & 0x3FF) << 20) | ((r & 0x3FF) << 10) | (o & 0x3FF);
         if (key == candidate) {
             if (stable >= 29) g_stableCalls = c, g_stableRecords = r, g_stableObjects = o;

@@ -578,6 +578,13 @@
       "label": "Never show a picture older than the one before it: one left behind in a buffer flashed up seconds later (BUG-020; next start)",
       "stage": 2
     },
+    "camera.settle_cameras_alone": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Tell play from menus by the camera count alone, without waiting for the drawing to hold still: Bilbo's hall never left the cinema screen (BUG-023)",
+      "stage": 2
+    },
     "camera.ignore_other_threads": {
       "type": "bool",
       "default": true,

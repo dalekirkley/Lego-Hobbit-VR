@@ -249,15 +249,15 @@ Status: verified by the user in the headset, 2026-12-22 | Severity: 3 | Stage: 2
 - Fix: table.map_screen (default on): camera_hook::MapOpen reads the game's cHubMap object. Test game: map by Back and by View Map fills the 16:9 screen, closing it returns to 3D.
 
 ### BUG-022: travelling with the map shows in 3D
-Status: fix built, not installed or tried in the game yet | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (17:54 session)
+Status: fixed in the test game, waiting for the user in the headset | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (17:54 session)
 - Expected: choosing a place on the map stays on the cinema screen until arrival. Actual: 3D as soon as the map closes.
 - Evidence: map closed 17:58:12.86, character flown at 5-40 units/s until about 17:58:39 (28 cameras in the air, 35 in play, 35 again on landing), all in 3D. 17:59:50: 3.7 s of 3D between the map closing and the new area loading.
 - Cause: table.map_screen only asks whether the map is open.
 - Fix: table.map_travel_screen (default on), src/core/map_travel.h: after the map closes the flat screen stays until the game draws as many cameras as before the map, or the flight has ended, or loading takes over; 8 s limit without a flight, 120 s with one. Unit tested with the measured journeys.
 
 ### BUG-023: Bilbo's hobbit hall never switches to 3D
-Status: open, cause partly known | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (17:54 session)
+Status: fixed in the test game, waiting for the user in the headset | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (17:54 session)
 - Expected: 3D play. Actual: cinema screen from 18:00:37 to the end (18:02), while the character was walking.
-- Evidence: 49-51 views, 19 cameras per frame, "front end": no camera target is built at exe+0x2A8EA8, but the character position is right and moves.
-- Cause: NonInteractive() takes "no camera target" or "19 cameras or fewer" as a menu, and the hall has both. The pause menu looks the same by these two signs, so the limit cannot just be lowered.
-- Next: in the test game, compare the hall with its pause menu (camera builders, pause flag) and use a real sign of play.
+- Repro: map > "An Unexpected Party", skip the first cutscene with Y, wait for the hall. After the full second cutscene (not skipped) the hall did come up in 3D.
+- Cause (measured in the test game): the camera count was only believed after the camera, draw and object counts had all held still for 30 frames. In the hall the draw and object counts change nearly every frame (98 changes in 4 s) while the cameras stay at 28, so the mod kept the loading screen's 17 and took play for a menu. The "19 cameras" noted first were the player's two visits to the pause menu, not the hall.
+- Fix: camera.settle_cameras_alone (default on), src/core/settle.h: the camera count settles by itself.
