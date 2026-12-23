@@ -37,4 +37,5 @@ target_include_directories(fearvr-common INTERFACE ${FEARVR_ROOT}/src/common)
 # fear-vr's host CMake looks for the SDK here; point it at our pinned 1.1.65.
 set(FEARVR_OPENXR_SDK_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/openxr-sdk CACHE PATH "" FORCE)
 add_subdirectory(${FEARVR_ROOT}/src/host64 ${CMAKE_BINARY_DIR}/host64)
+target_include_directories(fearvr-host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})  # reserve_keeper.h (patch 0019)
 set_target_properties(fearvr-host PROPERTIES OUTPUT_NAME "lhobvr-host")

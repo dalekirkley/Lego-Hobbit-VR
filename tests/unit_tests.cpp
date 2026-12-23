@@ -20,6 +20,7 @@
 #include "render/view_math.h"
 #include "render/camera_hook.h"
 #include "schema_gen.h"
+#include "reserve_keeper.h"
 
 static int g_failed = 0, g_passed = 0;
 #define CHECK(cond)                                                    \
@@ -252,6 +253,46 @@ int main() {
         CHECK(p.sThumbLX == 32767 && p.sThumbRY == 32767);
         f.buttons = FEARVR_IB_LEFT_DPAD_LEFT | FEARVR_IB_LEFT_DPAD_UP | FEARVR_IB_LEFT_DPAD_RIGHT;
         CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
+    }
+
+    // vr.recover_reserve: a pretend SteamVR where only pause `works` refills the reserve
+    {
+        struct Run { int pauses = 0, wins = 0; double wonAt = -1, last = 0; };
+        const auto play = [](int works, bool recover, bool test, bool everHeld, double loseAt, double dashboardAt, double secs) {
+            ReserveKeeper k;
+            Run r;
+            bool held = everHeld;
+            const double dt = 1.0 / 72;
+            for (double t = 0; t < secs; t += dt) {
+                if (loseAt > 0 && t >= loseAt && t < loseAt + dt) held = false;
+                const bool focused = !(dashboardAt > 0 && t >= dashboardAt && t < dashboardAt + 2);
+                if (!focused) held = true;
+                ReservePause p{0, false};
+                std::string note;
+                if (k.Frame(t, held, focused, recover, test, p, note)) {
+                    ++r.pauses, r.last = t;
+                    if (p.periods < 1.0) held = false;  // the test's own pause loses it
+                    else if (works >= 0 && p.periods == kReservePauses[works].periods && p.beforeEnd == kReservePauses[works].beforeEnd) held = true;
+                }
+                if (note.rfind("won back", 0) == 0) ++r.wins, r.wonAt = t;
+            }
+            return r;
+        };
+        Run r = play(-1, true, false, true, -1, -1, 600);
+        CHECK(r.pauses == 0);  // smooth all along: never touches anything
+        r = play(-1, true, false, false, -1, -1, 600);
+        CHECK(r.pauses == 0);  // never had a reserve: nothing to win back
+        r = play(2, false, false, true, 100, -1, 200);
+        CHECK(r.pauses == 0);  // switched off
+        r = play(2, true, false, true, 100, -1, 200);
+        CHECK(r.pauses == 3 && r.wins == 1 && r.wonAt < 107);  // third pause works
+        r = play(-1, true, false, true, 100, -1, 170);
+        CHECK(r.pauses == kReservePauseCount);  // nothing works: rests, no steady stutter
+        r = play(-1, true, false, true, 100, 105, 400);
+        CHECK(r.pauses <= 3 && r.last < 105);  // the dashboard refilled it: stops trying
+        r = play(4, true, true, true, -1, -1, 400);
+        CHECK(r.wins == ReserveKeeper::kTestLosses);  // the test ends by itself
+        CHECK(r.last < 240);
     }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);

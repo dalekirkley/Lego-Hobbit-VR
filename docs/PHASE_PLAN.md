@@ -10,7 +10,7 @@ Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) buil
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
 ❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
 🐞 Open bugs   BUG-013 (judder; fix 2 installed: buffer copies) · BUG-014 (depth mismatch while moving; fix installed) · BUG-012 (cinema-screen flicks; fix 2 installed) · BUG-010 (curved screen; fixed, one more check) · BUG-005 / BUG-008 (need your check) · BUG-004 (sev-3) · BUG-006 (sev-4)
-▶ Next   BUG-020 and BUG-021 verified by you. BUG-015: the sync can still be lost (once, after 4.5 minutes, with no judder reported). Me: build a way to win it back, if you say so; then the last Stage 2 checks.
+▶ Next   You: one 6-minute test session at 72 Hz, no SteamVR dashboard (small hitches are on purpose). Me: read lhobvr_recover in the host log, keep the pause that works, set dev.reserve_test back to off (BUG-015, vr.recover_reserve).
 
 ---
 

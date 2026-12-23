@@ -218,6 +218,11 @@ BUG-015, 2026-12-22 15:24 session (vr.protect_host on): user "it stays mostly sm
 
 BUG-015, 2026-12-22 15:49 session: SteamVR's reserve picture was held from 15:49:18, then lost at 15:53:55 and not regained before the end (15:56); the user reported no judder. This time the headset program had no long pause (at most 2.9 ms); one xrEndFrame took 16.5 ms shortly before, so the hold-up may be on SteamVR's side (not proven). vr.protect_host therefore cannot prevent every loss. Next idea: a way to win the reserve back, as opening the dashboard does.
 
+BUG-015 self-recovery, 2026-12-22 (user: "Build it"): vr.recover_reserve (default on, next start; host patch 0019, logic in host/reserve_keeper.h with unit checks).
+- Basis: old logs, 4 s windows without the reserve: it showed up again in 2% of windows with no hold-up and about 20-30% of those with a longer one; lasting gains came with the dashboard or a long hold-up. HYPOTHESIS: a short deliberate pause refills it. Not proven; no length stands out.
+- It acts only after a reserve that was held is lost for 0.5 s: one pause (six kinds, 1.0-3.2 headset frames), checks 1 s, then the next; the one that worked goes first next time. If none works it rests 60 s, then longer.
+- dev.reserve_test (default off; switched ON in the user's lhobvr.ini for the next session, switch off after): after 45 s it loses the reserve on purpose, up to 12 times, starting with a different pause each time. Results: lhobvr_recover lines in the host log.
+
 ### BUG-020: now and then a single picture that does not belong
 Status: verified by the user in the headset, 2026-12-22 (that session: 33 old pictures thrown away) | Severity: 3 | Stage: 2 | Reported: 2026-12-22 ("a single frame is being displayed that is not part of the same frame sequence")
 - Cause 1: when two finished pairs were waiting, the headset program took the newest and left the other in its slot; the next time a new pair was late it showed that old one. Log: image_age_max 11-220 frames in about a dozen windows. Reproduced with the program's own slot code: picture 100 shown after 299.
