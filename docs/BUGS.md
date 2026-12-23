@@ -229,6 +229,13 @@ BUG-015 self-recovery test, 2026-12-22 16:18 session (dev.reserve_test on, 72 Hz
 - Not settled: whether the lost reserve is what the user sees as judder. Repeated pictures per 4 s window are about the same with it (5.2) and without it (4.3).
 - Separate finding: 16:24:56-16:25:35, 16:26:03-16:26:50 and from 16:27:34 the game fell to 55-70 pictures per eye a second (72 needed), with up to 69 repeats per 4 s window; its own time per picture rose from 3.3 to 5-7 ms (limit 6.9). The measured graphics time rose too (2.3 to 4-6 ms), but that span may include waiting for the game's thread, so it does not say which one is slow. Certain places in the level are too heavy: visible judder there whatever the reserve does. Cause not looked into.
 
+BUG-015 correction, 2026-12-22 (user asked whether the Steam Frame's streaming trouble was being seen in the 16:18 session): partly yes; the wireless link's own log (SteamVR driver_vrlink.txt) had not been compared before.
+- That session's link was far worse than the earlier ones: 37 of 1000 pictures not shown or late (14:31-15:49 sessions: 3-11), 28 bad-link events a minute (0-4), 28 video stream resets (0-4). Any judder felt there may be the link, so the session cannot be used to judge how smooth the mod is.
+- The reserve loss at 16:21:22.95 came 0.17 s after a link throttle AND after one of the test's own pauses: cause undecided. The 15:53:55 loss had no link event near it, so the link does not explain every loss.
+- The pause test ran on a bad link, so 0 of 18 is weaker evidence than written above. vr.recover_reserve stays off.
+- The game's slow stretches (55-70 per eye) are measured inside the PC and do not line up with the link's worst moments (16:23:35, 16:24:15: 71.6+), so the link is unlikely to be their cause; not proven.
+- From now on check driver_vrlink.txt for every session before drawing conclusions.
+
 ### BUG-020: now and then a single picture that does not belong
 Status: verified by the user in the headset, 2026-12-22 (that session: 33 old pictures thrown away) | Severity: 3 | Stage: 2 | Reported: 2026-12-22 ("a single frame is being displayed that is not part of the same frame sequence")
 - Cause 1: when two finished pairs were waiting, the headset program took the newest and left the other in its slot; the next time a new pair was late it showed that old one. Log: image_age_max 11-220 frames in about a dozen windows. Reproduced with the program's own slot code: picture 100 shown after 299.
