@@ -125,6 +125,15 @@ inline void RelativeQuat(const float* a, const float* b, float* q) {
     }
 }
 
+// The same camera held level: its heading only, no pitch or roll (BUG-025).
+inline void LevelCamera(const float* game, float* out) {
+    const float yaw = std::atan2(game[8], game[10]), s = std::sin(yaw), c = std::cos(yaw);
+    const float m[16] = {c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, game[12], game[13], game[14], 1};
+    for (int i = 0; i < 16; ++i) out[i] = m[i];
+}
+// How far a camera looks up (+) or down (-), radians.
+inline float PitchOf(const float* game) { return std::atan2(game[9], std::sqrt(game[8] * game[8] + game[10] * game[10])); }
+
 // Rotate v by unit quaternion q (same formula as the host's fade shader).
 inline Vec3 RotateByQuat(const float* q, Vec3 v) {
     const Vec3 u{q[0], q[1], q[2]};

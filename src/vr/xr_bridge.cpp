@@ -149,6 +149,7 @@ void FakeRequest(FearVrRenderRequest& out) {
     // dev.fake_head_yaw / _pitch: turn the pretend head (degrees, live; positive = left / up)
     const float yaw = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_yaw")) * 0.0174533f;
     const float pitch = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_pitch")) * 0.0174533f;
+    const float roll = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_roll")) * 0.0174533f;
     const float cy = std::cos(yaw * 0.5f), sy = std::sin(yaw * 0.5f), cp = std::cos(pitch * 0.5f), sp = std::sin(pitch * 0.5f);
     for (int e = 0; e < 2; ++e) {
         FearVrEyeView& v = out.eye[e];
@@ -161,6 +162,11 @@ void FakeRequest(FearVrRenderRequest& out) {
         v.pose.qx = cy * sp;
         v.pose.qy = sy * cp;
         v.pose.qz = -sy * sp;
+        if (roll != 0.0f) {  // dev.fake_head_roll: then tilt about the look direction, q = q * qRoll
+            const float c = std::cos(roll * 0.5f), s = std::sin(roll * 0.5f);
+            const float x = v.pose.qx, y = v.pose.qy, z = v.pose.qz, w = v.pose.qw;
+            v.pose.qx = x * c + y * s, v.pose.qy = y * c - x * s, v.pose.qz = z * c + w * s, v.pose.qw = w * c - z * s;
+        }
         v.fov.angleLeft = -0.9f, v.fov.angleRight = 0.9f, v.fov.angleUp = 0.9f, v.fov.angleDown = -0.9f;
     }
     out.flags = FEARVR_RF_VALID;
@@ -1194,11 +1200,15 @@ void SetWantStereo(bool want) { g_wantStereo = want; }
 void SetWantMovie(float crop) { g_wantMovie = crop; }
 
 void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,
-                float eyeTanY, float window, float away) {
+                float eyeTanY, float window, float away, bool level, float pitch) {
     if (eye < 0 || eye >= FEARVR_EYE_COUNT) return;
     FearVrGameCameraSample f{};
     if (on) {
         f.flags = FEARVR_GCF_LHPVR_FADE;
+        if (level) {  // host patch 0020: level edges; bits 18..30 = the game camera's pitch
+            const float p = std::fmax(-1.5f, std::fmin(1.5f, pitch));
+            f.flags |= 0x00020000u | (static_cast<uint32_t>(std::lround(p * 2000.0f) + 4096) << 18);
+        }
         f.pose.qx = q[0], f.pose.qy = q[1], f.pose.qz = q[2], f.pose.qw = q[3];
         f.pose.px = gameTanX, f.pose.py = gameTanY, f.pose.pz = width;
         memcpy(&f.reserved0[0], &eyeTanX, sizeof(float));

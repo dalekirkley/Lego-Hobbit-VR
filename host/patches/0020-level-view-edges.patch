@@ -1,0 +1,46 @@
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -2361,6 +2361,10 @@
+                 fade.gameTan[1] = fadeSample.pose.py;
+                 fade.width = fadeSample.pose.pz;
+                 fade.on = 1.0F;
++                if (fadeSample.flags & 0x00020000u) {  // patch 0020: level edges; bits 18..30 = pitch
++                    fade.level[0] = 1.0F;
++                    fade.level[1] = (static_cast<float>((fadeSample.flags >> 18) & 0x1FFFu) - 4096.0F) / 2000.0F;
++                }
+                 std::memcpy(&fade.eyeTan[0], &fadeSample.reserved0[0], sizeof(float));
+                 std::memcpy(&fade.eyeTan[1], &fadeSample.reserved0[1], sizeof(float));
+                 std::memcpy(&fade.window, &fadeSample.frameId, sizeof(float));
+--- a/src/host64/texture_renderer.cpp
++++ b/src/host64/texture_renderer.cpp
+@@ -57,6 +57,7 @@
+     float4 fadeQ;        // eye -> game camera rotation
+     float4 fadeParams;   // game tan x, game tan y, width, on
+     float4 fadeEye;      // eye tan x, eye tan y, window size (1 = the game's view, 0 = no window), outside the play area 0..1
++    float4 fadeLevel;    // patch 0020: on, game camera pitch
+ };
+ 
+ // LEGO Hobbit VR: 1 inside the game camera's view, falling to 0 just outside it.
+@@ -65,7 +66,11 @@
+     float3 d = float3((uv.x * 2.0 - 1.0) * fadeEye.x, (1.0 - uv.y * 2.0) * fadeEye.y, 1.0);
+     float3 g = d + 2.0 * cross(fadeQ.xyz, cross(fadeQ.xyz, d) + fadeQ.w * d);
+     if (g.z <= 0.0) return 0.0;
+-    float m = max(abs(g.x / g.z) / fadeParams.x, abs(g.y / g.z) / fadeParams.y);
++    float v = abs(g.y / g.z);
++    // patch 0020 (BUG-025): top and bottom edges at a fixed height above the
++    // horizon, so they stay level when the head turns (they slanted: a roll)
++    if (fadeLevel.x > 0.5) v = abs(tan(clamp(atan2(g.y, length(g.xz)) - fadeLevel.y, -1.55, 1.55)));
++    float m = max(abs(g.x / g.z) / fadeParams.x, v / fadeParams.y);
+     float edge = fadeEye.z > 0.0 ? fadeEye.z : 1.0;
+     return saturate(1.0 - (m - edge) / max(fadeParams.z, 0.001));
+ }
+--- a/src/host64/texture_renderer.h
++++ b/src/host64/texture_renderer.h
+@@ -14,6 +14,7 @@
+     float eyeTan[2] = {1, 1};         // this eye's tan(half fov) x/y
+     float window = 1.0F;              // 1 = exactly the game's view, 1.3 = 30% wider
+     float away = 0.0F;                // head outside the play area: 0..1 = fade to black + message
++    float level[4] = {0, 0, 0, 0};    // patch 0020: on, game camera pitch (radians, up +); q is then to the LEVEL game camera
+ };
+ 
+ class TextureRenderer {

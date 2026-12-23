@@ -518,10 +518,18 @@ void OnPresent() {
                         g_osdV = 0.5f - 0.5f * (c.y / c.z) / std::tan(eye.fov[2]);
                     }
                 }
+                // play.outside_view_level (BUG-025): the game camera looks down, so
+                // the fade's top and bottom edges slanted as the head turned
+                const bool level = cfg->GetBool("play.outside_view_level");
+                if (level) {
+                    float lev[16];
+                    table::LevelCamera(game, lev);
+                    table::RelativeQuat(g_view, lev, q);
+                }
                 xr_bridge::SetEyeFade(eye.eye, true, q, gty / ghw, gty,
                                       g_fadeSoft,
                                       std::tan(eye.fov[1]), std::tan(eye.fov[2]),
-                                      windowFade ? g_fadeWindow : 0.0f, away);
+                                      windowFade ? g_fadeWindow : 0.0f, away, level, table::PitchOf(game));
                 fadeSet = true;
                 static DWORD lastLog = 0;
                 if (time_scale::RealTicks() - lastLog > 10000) {

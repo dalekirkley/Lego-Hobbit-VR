@@ -181,6 +181,28 @@ int main() {
         table::EyeCamera(eye, {game[12], game[13], game[14]}, table::YawOf(game), 2.0f, ref, {0.264f, 1.2f, -0.3f}, ident);
         CHECK(std::fabs(std::sqrt((eye[12] - 10) * (eye[12] - 10) + (eye[14] - 5) * (eye[14] - 5)) - 0.032f) < 1e-5f);  // world_scale 2: half
     }
+    // BUG-025: the view's dark top/bottom edges stay level when the head turns
+    // (same sums as the host's shader, patch 0020; the camera looks 15 degrees down)
+    {
+        float game[16], lev[16], q[4];
+        table::CameraWorld(game, 0.7f, 0.262f, {1, 2, 3});
+        const float pitch = table::PitchOf(game);
+        CHECK(std::fabs(std::fabs(pitch) - 0.262f) < 1e-3f);
+        table::LevelCamera(game, lev);
+        CHECK(std::fabs(table::YawOf(lev) - 0.7f) < 1e-4f && std::fabs(table::PitchOf(lev)) < 1e-4f);
+        auto height = [&](const float* cam, float x, float y, bool level) {
+            const table::Vec3 g = table::RotateByQuat(cam, {x, y, 1.0f});
+            return level ? std::tan(std::atan2(g.y, std::sqrt(g.x * g.x + g.z * g.z)) - pitch) : g.y / g.z;
+        };
+        float head[16];
+        table::CameraWorld(head, 0.7f + 0.52f, 0.0f, {1, 2, 3});  // head level, turned 30 degrees
+        table::RelativeQuat(head, lev, q);
+        CHECK(std::fabs(height(q, -0.5f, 0.6f, true) - height(q, 0.5f, 0.6f, true)) < 1e-3f);
+        table::RelativeQuat(head, game, q);  // the old way: clearly lopsided
+        CHECK(std::fabs(height(q, -0.5f, 0.6f, false) - height(q, 0.5f, 0.6f, false)) > 0.2f);
+        table::RelativeQuat(game, lev, q);  // looking where the game looks: the same window as before
+        CHECK(std::fabs(height(q, 0.0f, 0.5f, true) - 0.5f) < 1e-3f);
+    }
     // Stage 2: another pass's camera keeps its offset from the main camera
     {
         float a[16], b[16], inv[16], rel[16], out[16];

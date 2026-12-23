@@ -337,6 +337,13 @@
       "label": "Fade to black outside the game camera's own view",
       "stage": 2
     },
+    "play.outside_view_level": {
+      "type": "bool",
+      "default": true,
+      "section": "View",
+      "label": "Keep the dark edges of the view level with the horizon: they slanted when you turned your head, like a barrel roll (BUG-025)",
+      "stage": 2
+    },
     "play.outside_view_window": {
       "type": "float",
       "default": 2.5,
@@ -645,6 +652,15 @@
       "max": 90.0,
       "section": "Developer",
       "label": "Developer tests: turn the pretend head left/right (degrees, live)",
+      "stage": 2
+    },
+    "dev.fake_head_roll": {
+      "type": "float",
+      "default": 0.0,
+      "min": -60.0,
+      "max": 60.0,
+      "section": "Developer",
+      "label": "Developer tests: tilt the pretend head toward a shoulder (degrees, live; positive = left)",
       "stage": 2
     },
     "dev.fake_head_pitch": {
@@ -1000,6 +1016,13 @@
       "default": true,
       "section": "HUD",
       "label": "HUD panel: show it (VR Options > HUD); off = no on-screen info at all while playing",
+      "stage": 2
+    },
+    "hud.dial_steady": {
+      "type": "bool",
+      "default": true,
+      "section": "HUD",
+      "label": "The character dial (hold Y), hearts and portrait keep still and in shape on the HUD panel: they used your head as their camera and slid away when it moved (BUG-024)",
       "stage": 2
     },
     "hud.panel_drop": {
