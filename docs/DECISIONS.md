@@ -170,4 +170,4 @@ BUG-015 stays open without a dedicated test.
 Date: 2026-12-23  Stage: 10
 Chose: vr.headset_clock and vr.pair_same_moment now default to off. The user saw no difference either way, and every smooth session ran with both off, so the shipped setup is the tested one. Personal choices (3D Movie, HUD distance and size, View Box 3.00) stay at Harry Potter's defaults.
 VR Options: the test rows "Eyes Same Moment" and "Flat Gameplay Test" are gone (still in lhobvr.ini; Reset To Defaults also resets them); Reset To Defaults is back on page 2, as in Harry Potter. Going back from page 2 now lands on "HUD And Controls".
-Version 0.9.0. Not published: the user decides.
+Version 0.9.0. Published 2026-12-23 as a pre-release (tag v0.9.0) at the user's request ("push the install file"), before PLAYTEST-10 was finished; the release text says so.
