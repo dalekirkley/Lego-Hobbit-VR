@@ -15,7 +15,7 @@ You play with motion controllers that work as a gamepad. Cutscenes, menus, the m
 
 ## Status (December 2026)
 
-Version 0.9.0 is built and in its final headset check. **There is no download yet.**
+Version 0.9.0 is an early version, still in its final headset check. **[Download it from the Releases page](https://github.com/dalekirkley/Lego-Hobbit-VR/releases).**
 
 **Working, tested in the headset**
 - Stereo 3D picture in the game camera view, with the view kept level.
@@ -47,9 +47,9 @@ Version 0.9.0 is built and in its final headset check. **There is no download ye
 
 ## Install and uninstall
 
-Once the first version is out, it will be on the [Releases page](https://github.com/dalekirkley/Lego-Hobbit-VR/releases):
+Get it from the [Releases page](https://github.com/dalekirkley/Lego-Hobbit-VR/releases):
 
-1. Download the zip and extract all of it.
+1. Download `LegoHobbitVR-0.9.0.zip` (not "Source code") and extract all of it.
 2. Double-click `Install.cmd`.
 3. Start SteamVR, then start the game from Steam.
 
