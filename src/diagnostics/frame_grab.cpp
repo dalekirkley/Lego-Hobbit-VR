@@ -3,7 +3,9 @@
 #include <windows.h>
 #include <d3d9.h>
 
+#include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -69,9 +71,34 @@ bool Grab(IDirect3DDevice9* device, const std::wstring& out) {
     return ok;
 }
 
+std::atomic<int> g_snapNo{0};
+std::atomic<bool> g_snapWanted{false};
+int g_snapEye = 0, g_snapNoNow = 0;
+int g_snapStamp = 0;  // HHMMSS of the snapshot (names never repeat across sessions)
+
 }  // namespace
 
+int Snapshot() {
+    g_snapWanted = true;
+    return g_snapNo.load() + 1;
+}
+
 void OnPresent(IDirect3DDevice9* device, bool marked) {
+    if (!marked && g_snapWanted.exchange(false)) {
+        g_snapNoNow = ++g_snapNo;
+        SYSTEMTIME st;
+        GetLocalTime(&st);
+        g_snapStamp = st.wHour * 10000 + st.wMinute * 100 + st.wSecond;
+        g_snapEye = 2;
+    }
+    if (!marked && g_snapEye > 0) {  // this picture and the next = both eyes
+        wchar_t name[64];
+        swprintf_s(name, L"\\lhobvr-logs\\snap-%06d-%02d-eye%d.bmp", g_snapStamp, g_snapNoNow, 3 - g_snapEye);
+        const bool ok = Grab(device, entry::ModDir() + name);
+        LOG_I("SNAPSHOT %02d: %ls %s", g_snapNoNow, name + 1, ok ? "saved" : "FAILED");
+        --g_snapEye;
+        return;
+    }
     static DWORD lastPolls[2] = {};
     DWORD& lastPoll = lastPolls[marked];
     const DWORD now = GetTickCount();
@@ -79,7 +106,18 @@ void OnPresent(IDirect3DDevice9* device, bool marked) {
     lastPoll = now;
     const std::wstring trigger = entry::ModDir() + (marked ? L"\\lhobvr_shot_marked" : L"\\lhobvr_shot");
     if (GetFileAttributesW(trigger.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    char what[8] = {};
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, trigger.c_str(), L"rb") == 0 && f) {
+        fread(what, 1, sizeof(what) - 1, f);
+        fclose(f);
+    }
     DeleteFileW(trigger.c_str());
+    if (!marked && strncmp(what, "snap", 4) == 0) {  // the player's snapshot button, for tests
+        LOG_I("SNAPSHOT %02d taken by a test file", Snapshot());
+        camera_hook::DumpNextFrame();
+        return;
+    }
     Grab(device, entry::ModDir() + L"\\lhobvr_shot.bmp");
 }
 

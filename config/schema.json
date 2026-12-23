@@ -203,14 +203,14 @@
     },
     "vr.headset_clock": {
       "type": "bool",
-      "default": true,
+      "default": false,
       "section": "VR",
       "label": "Game time follows the headset: each picture moves the game on by exactly the time between the moments the headset shows them, so movement is even (BUG-013; needs the even game clock)",
       "stage": 2
     },
     "vr.pair_same_moment": {
       "type": "bool",
-      "default": true,
+      "default": false,
       "section": "VR",
       "label": "Both eyes from the same moment: the game draws the right eye about 7 ms after the left, so both eyes use the camera of the pair's first eye; a moving camera no longer adds false depth (BUG-014)",
       "stage": 2
@@ -325,6 +325,13 @@
       "section": "Input",
       "label": "Hold both grips + both triggers for 2 s to swap hands",
       "stage": 2
+    },
+    "input.snapshot_button": {
+      "type": "bool",
+      "default": true,
+      "section": "Input",
+      "label": "Left grip + left stick click takes a snapshot for a bug report (both eye pictures in lhobvr-logs)",
+      "stage": 10
     },
     "input.vr_rumble": {
       "type": "bool",

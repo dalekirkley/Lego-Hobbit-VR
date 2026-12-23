@@ -16,12 +16,14 @@
 
 #include "core/config.h"
 #include "core/entry.h"
+#include "diagnostics/frame_grab.h"
 #include "diagnostics/log.h"
 #include "core/game_settings.h"
 #include "input/press_script.h"
 #include "input/vr_gamepad.h"
 #include "core/table_math.h"
 #include "core/time_scale.h"
+#include "render/camera_hook.h"
 #include "render/tabletop.h"
 #include "vr/xr_bridge.h"
 
@@ -182,6 +184,22 @@ void WatchSwapCombo(const FearVrInputState& s) {
     }
 }
 
+// input.snapshot_button (from Harry Potter): left grip held + left stick click
+// = a snapshot for a bug report: both eye pictures in lhobvr-logs and every
+// camera of that moment in the log. The game does not see that click.
+void WatchSnapshot(FearVrInputState& s) {
+    static std::atomic<bool> was{false};
+    if (!live_config::Get()->GetBool("input.snapshot_button")) return;
+    const bool now = vr_gamepad::SnapshotHeld(s);
+    if (now) s.buttons &= ~FEARVR_IB_LEFT_STICK;
+    if (now && !was.exchange(now)) {
+        LOG_I("SNAPSHOT %02d taken by the player (cameras in the camdump lines)", frame_grab::Snapshot());
+        camera_hook::DumpNextFrame();
+        xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.8f, 0.08f);
+    }
+    if (!now) was = false;
+}
+
 // From Harry Potter (diagnostics.input_log): one log line per change of what
 // the game sees on pad 0, so a headset session can be replayed.
 const char* Dir8(SHORT x, SHORT y) {
@@ -224,6 +242,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     const bool vrOk = g_vrPads && cfg->GetBool("input.vr_controllers") && xr_bridge::ReadInput(vr);
     if (vrOk) {
         WatchSwapCombo(vr);
+        WatchSnapshot(vr);
         TableAdjust(vr);
         // outside 3D scenes (menus, logos, loading) either hand confirms
         const bool menu = cfg->GetBool("input.menu_either_hand") && !tabletop::Active();

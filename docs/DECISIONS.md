@@ -160,3 +160,14 @@ Not checked: whether a second player's ring uses the same shader (it would go to
 ### D-024 — The view never tilts with the game's camera
 Date: 2026-12-22  Stage: 2
 Chose: drop the tilt between the frame's first camera and the scene's (play.ignore_camera_tilt, BUG-029); a turn sideways is kept. Reason: a world that tips without the head moving is a known cause of nausea. Cost: looking up or down with the stick no longer does anything visible in 3D; the player looks with the head.
+
+### D-025 — Stages 3 to 9 and 10 share one playtest
+Date: 2026-12-23  Stage: 3-10
+User, asked for one more long session: "no need for that, let's move on". Stage 2 passed. Stages 3-9 came with the Harry Potter port and have been in use for days, so what was never checked goes into one PLAYTEST-10 together with the installer.
+BUG-015 stays open without a dedicated test.
+
+### D-026 — What a new player gets
+Date: 2026-12-23  Stage: 10
+Chose: vr.headset_clock and vr.pair_same_moment now default to off. The user saw no difference either way, and every smooth session ran with both off, so the shipped setup is the tested one. Personal choices (3D Movie, HUD distance and size, View Box 3.00) stay at Harry Potter's defaults.
+VR Options: the test rows "Eyes Same Moment" and "Flat Gameplay Test" are gone (still in lhobvr.ini; Reset To Defaults also resets them); Reset To Defaults is back on page 2, as in Harry Potter. Going back from page 2 now lands on "HUD And Controls".
+Version 0.9.0. Not published: the user decides.

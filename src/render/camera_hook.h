@@ -40,6 +40,7 @@ bool MapOpen();  // the map screen (Back / View Map in the pause menu) is open
 unsigned EyeCamerasLastFrame();  // records given a headset eye's camera last frame
 unsigned CameraThread();         // thread id that builds camera records (0 = none yet)
 void OnPresent();           // once per frame, from Present
+void DumpNextFrame();       // log every camera of the next frame (snapshot button)
 
 // Pure rule, unit-tested: a HUD camera (3D icons on the HUD) has an unrotated
 // world matrix within 2 units of the origin. Everything else is the scene.

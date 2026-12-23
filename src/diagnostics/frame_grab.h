@@ -11,6 +11,11 @@ namespace lhobvr::frame_grab {
 // after (trigger file `lhobvr_shot_marked`: the picture as the player sees it).
 void OnPresent(IDirect3DDevice9* device, bool marked = false);
 
+// Snapshot button (left grip + left stick click, input.snapshot_button; from
+// Harry Potter): the next two pictures (one of each eye) go to
+// lhobvr-logs\\snap-HHMMSS-NN-eye1/2.bmp. Returns the snapshot's number. Any thread.
+int Snapshot();
+
 // dev.burst_capture: trigger file `lhobvr_burst` records the next 240 presented
 // pictures (small, grey) with the clock and camera of each to `lhobvr_burst.raw`,
 // to measure whether the picture itself moves evenly (BUG-015). Call every Present.

@@ -331,6 +331,8 @@ void LogRecord(const float* rec) {
 
 }  // namespace
 
+void DumpNextFrame() { g_dumpArmed = true; }
+
 bool Install() {
     if (g_installed) return true;
     const auto cfg = live_config::Get();

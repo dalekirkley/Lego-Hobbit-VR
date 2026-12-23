@@ -41,6 +41,13 @@ inline BYTE Trigger(float v) {
     return static_cast<BYTE>(std::lround(v * 255.0f));
 }
 
+// Snapshot button (input.snapshot_button): left grip held + left stick click.
+// Both stick clicks together are the recentre combo, not this.
+inline bool SnapshotHeld(const FearVrInputState& s) {
+    return (s.buttons & FEARVR_IB_LEFT_STICK) && !(s.buttons & FEARVR_IB_RIGHT_STICK) &&
+           s.squeeze[FEARVR_HAND_LEFT] >= kGripOn;
+}
+
 // Steam Frame controllers (host reports FEARVR_IF_FRAME_PROFILE): they are a
 // split gamepad - left: stick, d-pad, View, bumper; right: stick, A/B/X/Y,
 // Menu, bumper. Labelled buttons always do what they say (A is A, View is

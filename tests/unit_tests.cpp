@@ -254,6 +254,17 @@ int main() {
         p = Map(s, true, true);
         CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_RIGHT_SHOULDER));
         CHECK(p.sThumbLX == 32767 && p.sThumbLY == -16384 && p.sThumbRX == 0 && p.sThumbRY == 0);
+        {  // snapshot button: left grip + left stick click, never the recentre combo
+            FearVrInputState n{};
+            n.buttons = FEARVR_IB_LEFT_STICK;
+            CHECK(!vr_gamepad::SnapshotHeld(n));
+            n.squeeze[FEARVR_HAND_RIGHT] = 1.0f;
+            CHECK(!vr_gamepad::SnapshotHeld(n));
+            n.squeeze[FEARVR_HAND_LEFT] = 1.0f;
+            CHECK(vr_gamepad::SnapshotHeld(n));
+            n.buttons |= FEARVR_IB_RIGHT_STICK;
+            CHECK(!vr_gamepad::SnapshotHeld(n));
+        }
         FearVrInputState t{};
         t.buttons = FEARVR_IB_LEFT_PRIMARY;  // the left (dominant) lower button stays A
         CHECK(Map(t, true, true).wButtons == XINPUT_GAMEPAD_A && Map(t, true, false).wButtons == XINPUT_GAMEPAD_A);

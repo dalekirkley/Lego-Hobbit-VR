@@ -1,16 +1,16 @@
 # Phase plan
 
 ## Status: LEGO The Hobbit VR, 2026-12-23
-Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) built; PLAYTEST-2B (one headset test of all of it) waiting on you
+Mode: agentic | Gate: hard | Stages 0-2 passed; Stages 3-9 built (Harry Potter port) and played with; Stage 10 built, PLAYTEST-10 waiting on you
 
-✅ Done   Game checked · reuse map · backups · Stage 0 (PLAYTEST-0 passed) · Stage 1 (PLAYTEST-1 passed) · controllers work (your check, BUG-007)
-🔧 Built, not yet tested by you   3D picture in the headset · table-top and game-camera views, view-edge fade, free camera, Return To Play Area · cutscenes on a flat screen + fast-forward · HUD panel · VR Options (pause-menu line, or hold View) · loading-screen speed (60 fps cap skipped) · quit crash fix (BUG-008)
-🚧 In progress   Nothing: the port is done
-⬜ Not started   Installer and the rest of Stages 3-10 checks
-❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
-❓ Need from you   Nothing open
-🐞 Open bugs   BUG-013 (judder; fix 2 installed: buffer copies) · BUG-014 (depth mismatch while moving; fix installed) · BUG-012 (cinema-screen flicks; fix 2 installed) · BUG-010 (curved screen; fixed, one more check) · BUG-005 / BUG-008 (need your check) · BUG-004 (sev-3) · BUG-006 (sev-4)
-▶ Next   BUG-027, BUG-028, BUG-029 and D-023 passed the headset check on 2026-12-23. You: longer play sessions, to see whether the judder (BUG-015) stays away.
+✅ Done   3D picture, game-camera view, controllers, cinema screen, map and campsite screens, character dial, aiming depth, water, level view, no blue ring
+🔧 Built, needs your check (PLAYTEST-10)   Installer · hand swap · Free Camera · the tidied VR Options and its reset · snapshot button · clean quit
+🚧 In progress   Nothing
+⬜ Not started   Publishing version 0.9.0 (your decision after PLAYTEST-10)
+❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here (D-019)
+❓ Need from you   PLAYTEST-10
+🐞 Open bugs   BUG-015 (judder after long sessions; smooth since the last fix, no dedicated test wanted) · BUG-004 (sev-3) · BUG-006, blue bow glow, wide minimap (sev-4) · BUG-005, 007, 008, 010, 012-014 fixed, to be closed with PLAYTEST-10
+▶ Next   You: PLAYTEST-10. Me: fixes from it, then the release if you want one.
 
 ---
 
@@ -58,7 +58,7 @@ Result (Claude, 2026-12-20): H1 true, at record +0x340 (vertical FOV) and +0x348
 - [x] Bridge, host, left and right eye pairs, headset lens, GPU-only sharing, even game clock (pretend headset)
 - [x] Blur, depth of field and speed blur off in VR (they blend in the previous frame, which is the other eye); other effects to check in both eyes: PLAYTEST-2 item 9
 - [ ] World size believable (PLAYTEST-2 item 7); memory stays safely under the 32-bit limit (2,626 MB free in Claude's run)
-Gate: PLAYTEST-2, the first headset test. Nausea warning first.
+Gate: PLAYTEST-2, the first headset test. Nausea warning first. **Passed 2026-12-23** ("done, all fixed", then "let's move on").
 
 ### Port everything from Harry Potter (D-013, the user's direction 2026-12-20)
 Every Harry Potter part The Hobbit lacks, in this order. "Re-find" means it uses Harry Potter's memory addresses, which must be found again in The Hobbit (read from the running game, as for the lens).
@@ -73,27 +73,29 @@ Every Harry Potter part The Hobbit lacks, in this order. "Re-find" means it uses
 - Not ported: `portraits` (Hogwarts' moving paintings) and `collision_guard` (a fix for one Harry Potter crash); only if The Hobbit shows the same problem.
 
 ### Stage 3: controllers
-- [ ] Steam Frame controllers as a gamepad, hand swap, rumble, menu mode
-Gate: PLAYTEST-3.
+- [~] (built with the port) Steam Frame controllers as a gamepad, hand swap, rumble, menu mode
+Gate: PLAYTEST-10 (one check for Stages 3-10, D-025).
 
 ### Stage 4: comfort and view
-- [ ] Game-camera view by default, view box fade, recentre, Return To Play Area
-- [ ] Camera take-overs go to the flat screen
-Gate: PLAYTEST-4.
+- [~] (built with the port) Game-camera view by default, view box fade, recentre, Return To Play Area
+- [~] (built with the port) Camera take-overs go to the flat screen
+Gate: PLAYTEST-10 (one check for Stages 3-10, D-025).
 
 ### Stage 5T: table-top option
-- [ ] World as a model in front of you; height, turn and size in VR
-Gate: PLAYTEST-5. (Stages 6 and 7 of the standard plan, weapons and body tracking, are not used: D-003.)
+- [~] (built with the port) World as a model in front of you; height, turn and size in VR
+Gate: PLAYTEST-10 (one check for Stages 3-10, D-025). (Stages 6 and 7 of the standard plan, weapons and body tracking, are not used: D-003.)
 
 ### Stage 8: HUD and cutscenes
-- [ ] HUD panel that follows your gaze; markers at the right depth in both eyes
-- [ ] Cutscenes on a screen, flat or 3D movie with strength; hold A to fast-forward; quick switch both ways
-Gate: PLAYTEST-8.
+- [~] (built with the port) HUD panel that follows your gaze; markers at the right depth in both eyes
+- [~] (built with the port) Cutscenes on a screen, flat or 3D movie with strength; hold A to fast-forward; quick switch both ways
+Gate: PLAYTEST-10 (one check for Stages 3-10, D-025).
 
 ### Stage 9: VR Options in the pause menu
-- [ ] Every player setting, live, with reset to standard
-Gate: PLAYTEST-9.
+- [~] (built with the port) Every player setting, live, with reset to standard
+Gate: PLAYTEST-10 (one check for Stages 3-10, D-025).
 
 ### Stage 10: sweep and package
-- [ ] Opening hour, either hand; installer and uninstaller; guide
+- [~] (built 2026-12-23) Installer, uninstaller, guide: `tools/package.ps1` makes `dist/LegoHobbitVR-<version>.zip`. Tested on a copy of the game folder: wrong game version and another mod's d3d9.dll are refused, uninstall leaves only the game and puts pcconfig.txt back
+- [~] (built 2026-12-23) Snapshot button (`input.snapshot_button`), missed in the port
+- [ ] Opening hour, either hand
 Gate: PLAYTEST-10, then the user decides about publishing.
