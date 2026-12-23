@@ -15,6 +15,7 @@
 #include "core/time_scale.h"
 #include "core/entry.h"
 #include "core/table_math.h"
+#include "core/camp_scene.h"
 #include "core/map_travel.h"
 #include "core/view_align.h"
 #include "diagnostics/log.h"
@@ -350,11 +351,18 @@ void OnPresent() {
     // table.map_travel_screen (BUG-022): and it stays there while the game flies
     // the character to the chosen place, or until the new area loads
     static map_travel::State s_travel;
+    // table.camp_screen (BUG-026): the time-of-day scene at a campsite
+    static camp_scene::State s_camp;
+    bool camp = false;
     {
         const bool was = s_travel.on;
         table::Vec3 p;
         const bool have = want && ReadPlayer(p);
         const float pos[3] = {p.x, p.y, p.z};
+        const bool campWas = s_camp.on;
+        camp = camp_scene::Update(s_camp, have ? pos : nullptr, dt);
+        if (camp != campWas) LOG_I("tabletop: time-of-day scene %s", camp ? "starts" : "over");
+        camp = camp && cfg->GetBool("table.camp_screen");
         const map_travel::End end =
             map_travel::Update(s_travel, want && camera_hook::MapOpen(), static_cast<int>(camera_hook::StableCameras()),
                                gameHolds || !want, have ? pos : nullptr, dt);
@@ -366,11 +374,11 @@ void OnPresent() {
     }
     const bool travel = s_travel.on && cfg->GetBool("table.map_travel_screen");
     const bool map = cfg->GetBool("table.map_screen") && (camera_hook::MapOpen() || travel);
-    const bool screen = want && (flatPlay || map || (cfg->GetBool("table.cutscene_screen") && (story || event)));
+    const bool screen = want && (flatPlay || map || camp || (cfg->GetBool("table.cutscene_screen") && (story || event)));
     static bool s_screen = false;
     if (screen != s_screen) {
         s_screen = screen;
-        LOG_I("tabletop: %s", screen ? (map ? "map - shown on the flat 16:9 screen" : story ? "cutscene - shown on the flat 16:9 screen"
+        LOG_I("tabletop: %s", screen ? (map ? "map - shown on the flat 16:9 screen" : camp ? "time of day - shown on the flat 16:9 screen" : story ? "cutscene - shown on the flat 16:9 screen"
                                               : (startRecent ? "pause menu - shown on the flat 16:9 screen"
                                                              : "game event (no control) - shown on the flat 16:9 screen"))
                                      : "cutscene over - back to play");

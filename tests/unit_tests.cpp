@@ -20,6 +20,7 @@
 #include "render/view_math.h"
 #include "render/camera_hook.h"
 #include "schema_gen.h"
+#include "core/camp_scene.h"
 #include "core/map_travel.h"
 #include "core/settle.h"
 #include "reserve_keeper.h"
@@ -334,6 +335,23 @@ int main() {
         CHECK(s.Frame(28, 29) && s.Frame(28, 29));
         CHECK(!s.Frame(10, 29));  // a short dip does not count
         CHECK(!s.Frame(28, 29));
+    }
+
+    // table.camp_screen: the time-of-day scene measured 2026-12-22
+    {
+        camp_scene::State s;
+        const float dt = 1.0f / 144;
+        const float fire[3] = {-120.7f, 0.5f, 149.1f}, set[3] = {3.6f, -19.7f, -5.3f}, back[3] = {-120.4f, 0.6f, 149.3f};
+        for (int i = 0; i < 500; ++i) CHECK(!camp_scene::Update(s, fire, dt));
+        for (int i = 0; i < 26 * 144; ++i) CHECK(camp_scene::Update(s, set, dt));
+        CHECK(!camp_scene::Update(s, back, dt));
+        // walking over that spot, or starting there after loading, is normal play
+        for (float x = 40; x > -40; x -= 0.05f) {
+            const float p[3] = {x, -19.7f, -5.3f};
+            CHECK(!camp_scene::Update(s, p, dt) || x > 39.9f);
+        }
+        camp_scene::Update(s, nullptr, dt);
+        CHECK(!camp_scene::Update(s, set, dt));
     }
 
     // table.map_travel_screen: the journeys measured 2026-12-22

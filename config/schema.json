@@ -805,6 +805,13 @@
       "label": "The game's map opens on the flat 16:9 screen, like the pause menu (BUG-021)",
       "stage": 2
     },
+    "table.camp_screen": {
+      "type": "bool",
+      "default": true,
+      "section": "View",
+      "label": "Changing the time of day at a campsite plays on the flat cinema screen (BUG-026)",
+      "stage": 2
+    },
     "table.map_travel_screen": {
       "type": "bool",
       "default": true,
