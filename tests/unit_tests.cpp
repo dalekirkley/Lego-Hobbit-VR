@@ -21,6 +21,7 @@
 #include "render/camera_hook.h"
 #include "schema_gen.h"
 #include "core/camp_scene.h"
+#include "render/cinema_bars.h"
 #include "core/map_travel.h"
 #include "core/shader_scan.h"
 #include "core/settle.h"
@@ -440,6 +441,17 @@ int main() {
     }
 
     // table.camp_screen: the time-of-day scene measured 2026-12-22
+    {  // cutscene.bars_detect (BUG-033): corners measured in the opening cutscene
+        using cinema_bars::IsBar;
+        const float top[3][2] = {{-1.1f, 1.1f}, {1.1f, 1.1f}, {1.1f, 0.761f}}, low[3][2] = {{-1.1f, -0.755f}, {1.1f, -0.755f}, {1.1f, -1.1f}};
+        CHECK(IsBar(top) && IsBar(low));
+        const float fade[3][2] = {{-1.1f, 1.1f}, {1.1f, 1.1f}, {1.1f, -1.1f}};           // whole picture: a fade to black
+        const float box[3][2] = {{0.553f, -0.425f}, {0.581f, -0.425f}, {0.581f, -0.515f}};  // a HUD icon
+        const float half[3][2] = {{-1.1f, 1.1f}, {0.2f, 1.1f}, {0.2f, 0.761f}};          // not the whole width
+        const float mid[3][2] = {{-1.1f, 0.2f}, {1.1f, 0.2f}, {1.1f, -0.2f}};            // a band across the middle
+        const float px[3][2] = {{0.0f, 0.0f}, {1920.0f, 0.0f}, {1920.0f, 100.0f}};       // pixels, not screen space
+        CHECK(!IsBar(fade) && !IsBar(box) && !IsBar(half) && !IsBar(mid) && !IsBar(px));
+    }
     {
         camp_scene::State s;
         const float dt = 1.0f / 144;

@@ -30,6 +30,7 @@ unsigned StableCameras();   // camera records per frame, steady for 30 frames
 unsigned StableCalls();     // BuildView calls per frame, steady for 30 frames
 bool Letterboxed();         // the picture has black bars (cutscene)
 bool InCutscene();
+void NoteCinemaBars();     // the game drew its cinema bars in this picture (cutscene.bars_detect)
 bool InLevelCutscene();
 bool InCauldron();
 bool InIntro();

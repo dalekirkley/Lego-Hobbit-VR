@@ -18,6 +18,7 @@
 // Needs the D3D9Ex device (vr.d3d9ex). Not with diagnostics.recon (same hooks).
 #include "render/hud_panel.h"
 #include "render/camera_hook.h"
+#include "render/cinema_bars.h"
 #include "render/player_marker.h"
 #include "render/reflections.h"
 #include "render/target_ring.h"
@@ -267,9 +268,69 @@ void DumpDraw(const char* kind, UINT prims) {
           c[8][2], t.c_str());
 }
 
+// developer check (lhobvr_draws with diagnostics.recon): every draw after the
+// final filter of one picture, on the flat screen too, with its first corners
+int g_flatDump = 0;
+UINT g_dpStart = 0;
+void DumpFlat(const char* kind, UINT prims) {
+    float m[16], w[16], pc[4] = {};
+    g_dev->GetVertexShaderConstantF(0, m, 4), g_dev->GetVertexShaderConstantF(48, w, 4), g_dev->GetPixelShaderConstantF(0, pc, 1);
+    DWORD ab = 0, sb = 0, db = 0;
+    g_dev->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab), g_dev->GetRenderState(D3DRS_SRCBLEND, &sb), g_dev->GetRenderState(D3DRS_DESTBLEND, &db);
+    std::string t;
+    char b[120];
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    if (SUCCEEDED(g_dev->GetStreamSource(0, &vb, &off, &stride)) && vb) {
+        void* p = nullptr;
+        if (stride && SUCCEEDED(vb->Lock(off + g_dpStart * stride, stride * 4, &p, D3DLOCK_READONLY | D3DLOCK_NOOVERWRITE))) {
+            for (int v = 0; v < 4; ++v) {
+                const float* f = reinterpret_cast<const float*>(static_cast<const char*>(p) + v * stride);
+                snprintf(b, sizeof(b), "(%.3f %.3f %.3f %08lx) ", f[0], f[1], f[2], stride >= 16 ? reinterpret_cast<const DWORD*>(f)[3] : 0);
+                t += b;
+            }
+            vb->Unlock();
+        }
+        vb->Release();
+    }
+    LOG_I("flat_draw: %s %u rt %03X%s vs%d eye %d blend %lu %lu/%lu vp [%.4g %.4g | %.4g %.4g | %.4g %.4g] world [%.4g %.4g | %.4g %.4g | %.4g %.4g %.4g] ps0 %.3g %.3g %.3g %.3g stride %u %s",
+          kind, prims, static_cast<unsigned>(reinterpret_cast<uintptr_t>(g_gameRT0) & 0xFFF), g_afterFilter ? " after" : "", g_vsIds.count(g_curVS) ? g_vsIds[g_curVS] : 0, tabletop::FrameEye(), ab, sb, db, m[0], m[5], m[10], m[15], m[12], m[13], w[0], w[1],
+          w[4], w[5], w[12], w[13], w[14], pc[0], pc[1], pc[2], pc[3], stride, t.c_str());
+}
+
+// cutscene.bars_detect (BUG-033): is this draw one of the game's cinema bars?
+bool g_barsOn = true;
+long g_bars3D = 0, g_barsFlat = 0;  // bars since the last summary, in 3D and on the flat screen
+bool IsCinemaBar(const char* kind, UINT prims) {
+    if (prims != 2 || kind[1] != 'P' || kind[2] != 0) return false;
+    if (!g_afterFilter) return false;  // any picture: some scenes draw them into a copy, not the filter's own
+    DWORD blend = 0;
+    if (FAILED(g_dev->GetRenderState(D3DRS_ALPHABLENDENABLE, &blend)) || blend) return false;  // the bars are solid
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    if (FAILED(g_dev->GetStreamSource(0, &vb, &off, &stride)) || !vb) return false;
+    bool bar = false;
+    void* p = nullptr;
+    if (stride == 20 && SUCCEEDED(vb->Lock(off + g_dpStart * stride, stride * 3, &p, D3DLOCK_READONLY | D3DLOCK_NOOVERWRITE))) {
+        float c[3][2];
+        for (int v = 0; v < 3; ++v) std::memcpy(c[v], static_cast<const char*>(p) + v * stride, sizeof(c[v]));
+        vb->Unlock();
+        bar = cinema_bars::IsBar(c);
+    }
+    vb->Release();
+    return bar;
+}
+
 template <typename F>
 HRESULT Route(const char* kind, UINT prims, F draw) {
     const Hud route = Classify();
+    if (g_flatDump == 2 && prims <= 12) DumpFlat(kind, prims);
+    if (IsCinemaBar(kind, prims)) {
+        const bool in3D = tabletop::FrameEye() >= 0;
+        ++(in3D ? g_bars3D : g_barsFlat);
+        if (g_barsOn) camera_hook::NoteCinemaBars();
+        if (g_barsOn && in3D) return D3D_OK;  // 3D: not on the panel; the cinema screen comes next picture
+    }
     if (route != Hud::NotHud && target_ring::IsRing(g_dev, prims)) {  // BUG-028: at its target, in both eyes' pictures
         EndRedirect();
         target_ring::Saved old;
@@ -391,7 +452,64 @@ HRESULT STDMETHODCALLTYPE HSetVP(IDirect3DDevice9* d, const D3DVIEWPORT9* vp) {
     }
     return g_setVP(d, vp);
 }
+HRESULT(STDMETHODCALLTYPE* g_clear)(IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD) = nullptr;
+HRESULT STDMETHODCALLTYPE HClear(IDirect3DDevice9* d, DWORD n, const D3DRECT* r, DWORD f, D3DCOLOR c, float z, DWORD st) {
+    if (g_flatDump == 2) {
+        RECT sc{};
+        DWORD on = 0;
+        d->GetScissorRect(&sc), d->GetRenderState(D3DRS_SCISSORTESTENABLE, &on);
+        LOG_I("flat_clear: rt %03X%s%s flags %lx colour %08lx rects %lu [%ld %ld %ld %ld] scissor %lu [%ld %ld %ld %ld] viewport %lu,%lu %lux%lu",
+              static_cast<unsigned>(reinterpret_cast<uintptr_t>(g_gameRT0) & 0xFFF), g_afterFilter ? " after" : "", g_redirected ? " PANEL" : "", f, c, n,
+              n && r ? r->x1 : 0, n && r ? r->y1 : 0, n && r ? r->x2 : 0, n && r ? r->y2 : 0, on, sc.left, sc.top, sc.right, sc.bottom,
+              g_gameVP.X, g_gameVP.Y, g_gameVP.Width, g_gameVP.Height);
+    }
+    return g_clear(d, n, r, f, c, z, st);
+}
+// developer check (dev.fake_cinema_bars): draw the game's two cinema bars during
+// play, the way it draws them in cutscenes, once a picture before its first HUD draw
+bool g_fakeBars = false;
+bool g_fakeDone = false;
+void DrawFakeBars() {
+    if (!g_fakeBars || g_fakeDone || !g_afterFilter || !g_hudRT || g_gameRT0 != g_hudRT) return;
+    g_fakeDone = true;
+    static IDirect3DVertexBuffer9* vb = nullptr;
+    if (!vb) {
+        const float y[2][2] = {{1.1f, 0.761f}, {-0.755f, -1.1f}};
+        float v[12][5] = {};
+        for (int b = 0; b < 2; ++b) {
+            const float q[6][2] = {{-1.1f, y[b][0]}, {1.1f, y[b][0]}, {1.1f, y[b][1]}, {1.1f, y[b][1]}, {-1.1f, y[b][1]}, {-1.1f, y[b][0]}};
+            for (int i = 0; i < 6; ++i) v[b * 6 + i][0] = q[i][0], v[b * 6 + i][1] = q[i][1];
+        }
+        void* p = nullptr;
+        if (FAILED(g_dev->CreateVertexBuffer(sizeof(v), D3DUSAGE_DYNAMIC, D3DFVF_XYZ | D3DFVF_TEX1, D3DPOOL_DEFAULT, &vb, nullptr))) return;
+        if (SUCCEEDED(vb->Lock(0, sizeof(v), &p, 0))) std::memcpy(p, v, sizeof(v)), vb->Unlock();
+    }
+    IDirect3DStateBlock9* old = nullptr;
+    if (FAILED(g_dev->CreateStateBlock(D3DSBT_ALL, &old))) return;
+    IDirect3DVertexShader9* const vs = g_curVS;
+    D3DMATRIX one{};
+    one._11 = one._22 = one._33 = one._44 = 1.0f;
+    g_setVS(g_dev, nullptr);
+    g_dev->SetPixelShader(nullptr);
+    g_dev->SetFVF(D3DFVF_XYZ | D3DFVF_TEX1);
+    g_dev->SetTransform(D3DTS_WORLD, &one), g_dev->SetTransform(D3DTS_VIEW, &one), g_dev->SetTransform(D3DTS_PROJECTION, &one);
+    g_dev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE), g_dev->SetRenderState(D3DRS_LIGHTING, FALSE);
+    g_dev->SetRenderState(D3DRS_ZENABLE, FALSE), g_dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+    g_dev->SetRenderState(D3DRS_TEXTUREFACTOR, 0xFF000000);
+    g_dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1), g_dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TFACTOR);
+    g_dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1), g_dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
+    g_dev->SetStreamSource(0, vb, 0, 20);
+    g_dev->DrawPrimitive(D3DPT_TRIANGLELIST, 0, 2);  // through our own hook, like the game's
+    g_dev->DrawPrimitive(D3DPT_TRIANGLELIST, 6, 2);
+    EndRedirect();
+    old->Apply();
+    old->Release();
+    g_curVS = vs;
+}
+
 HRESULT STDMETHODCALLTYPE HDP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT s, UINT c) {
+    if (g_fakeBars) DrawFakeBars();
+    g_dpStart = s;
     return Route("DP", c, [&] { return g_dp(d, t, s, c); });
 }
 HRESULT STDMETHODCALLTYPE HDIP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT b, UINT mi, UINT nv, UINT si, UINT c) {
@@ -502,6 +620,7 @@ void Install(IDirect3DDevice9* dev, bool deviceIsEx, bool reconInstalled) {
     // CreateVertexShader: ours, or the stutter probe's (it forwards to NoteVertexShader)
     const bool ownCreate = Hook(vt, 91, reinterpret_cast<void*>(&HCreateVS), reinterpret_cast<void**>(&g_createVS));
     Hook(vt, 106, reinterpret_cast<void*>(&HCreatePS), reinterpret_cast<void**>(&g_createPS));  // or the stutter probe's
+    Hook(vt, 43, reinterpret_cast<void*>(&HClear), reinterpret_cast<void**>(&g_clear));
     Hook(vt, 107, reinterpret_cast<void*>(&HSetPS), reinterpret_cast<void**>(&g_setPS));
     n += Hook(vt, 92, reinterpret_cast<void*>(&HSetVS), reinterpret_cast<void**>(&g_setVS));
     n += Hook(vt, 37, reinterpret_cast<void*>(&HSetRT), reinterpret_cast<void**>(&g_setRT));
@@ -559,6 +678,7 @@ void OnPresent() {
     EndRedirect();
     g_flag = live_config::Get()->GetBool("hud.panel");
     g_rightScratch = live_config::Get()->GetBool("hud.panel_right_eye_draw");
+    g_barsOn = live_config::Get()->GetBool("cutscene.bars_detect");
     g_mapOn = live_config::Get()->GetBool("hud.minimap_shape");
     g_flareOn = live_config::Get()->GetBool("hud.flare_in_world");
     const auto cfg = live_config::Get();
@@ -586,6 +706,7 @@ void OnPresent() {
     }
     g_captured = false;
     g_drawIdx = 0;
+    g_fakeDone = false, g_fakeBars = cfg->GetBool("dev.fake_cinema_bars");
     g_onlyDraw = cfg->GetInt("dev.hud_only_draw");
     static DWORD logTick = 0;
     const DWORD t = GetTickCount();
@@ -594,6 +715,20 @@ void OnPresent() {
         LOG_I("hud_panel: last 10 s %ld HUD draws on the panel, %ld right eye (%s), %d HUD shaders known, panel %s",
               g_draws, g_skipped, g_rightScratch && g_scratch ? "drawn unseen" : "skipped", g_hudVSCount, g_share->visible ? "shown" : "hidden");
         g_draws = g_skipped = 0;
+        if (g_bars3D || g_barsFlat)
+            LOG_I("hud_panel: cinema bars drawn: %ld on the flat screen, %ld in 3D (%s)", g_barsFlat, g_bars3D, g_barsOn ? "kept off the panel" : "on the panel");
+        g_bars3D = g_barsFlat = 0;
+    }
+    if (g_flatDump) g_flatDump = g_flatDump == 1 ? 2 : 0;
+    static DWORD drawsTick = 0;
+    if (cfg->GetBool("diagnostics.recon") && t - drawsTick >= 100) {
+        drawsTick = t;
+        wchar_t path[MAX_PATH];
+        GetModuleFileNameW(nullptr, path, MAX_PATH);
+        if (wchar_t* sl = wcsrchr(path, L'\\')) {
+            wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - path), L"lhobvr_draws");
+            if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) DeleteFileW(path), g_flatDump = 1;
+        }
     }
     // developer check: lhobvr_hudshot -> lhobvr_hud.bmp (the newest HUD picture, 32-bit with alpha)
     static DWORD shotTick = 0;

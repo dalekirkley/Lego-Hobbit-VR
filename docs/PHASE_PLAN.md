@@ -9,7 +9,7 @@ Mode: agentic | Gate: hard | Stages 0-2 passed; Stages 3-9 built (Harry Potter p
 ⬜ Not started   Publishing version 0.9.0 (your decision after PLAYTEST-10)
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here (D-019)
 ❓ Need from you   PLAYTEST-10
-🐞 Open bugs   BUG-015 (judder after long sessions; smooth since the last fix, no dedicated test wanted) · BUG-004 (sev-3) · BUG-006 (sev-4) · BUG-030 bow glow, BUG-031 minimap, BUG-032 snapshot button: fixed, in PLAYTEST-10 · BUG-005, 007, 008, 010, 012-014 fixed, to be closed with PLAYTEST-10
+🐞 Open bugs   BUG-015 (judder after long sessions; smooth since the last fix, no dedicated test wanted) · BUG-004 (sev-3) · BUG-006 (sev-4) · BUG-030 bow glow, BUG-031 minimap, BUG-032 snapshot button, BUG-033 black bars: fixed, in PLAYTEST-10 · BUG-005, 007, 008, 010, 012-014 fixed, to be closed with PLAYTEST-10
 ▶ Next   You: PLAYTEST-10. Me: fixes from it, then the release if you want one.
 
 ---

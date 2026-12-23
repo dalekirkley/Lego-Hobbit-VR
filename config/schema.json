@@ -159,6 +159,13 @@
       "label": "Share eye pictures on the graphics card (needs game restart)",
       "stage": 2
     },
+    "cutscene.bars_detect": {
+      "type": "bool",
+      "default": true,
+      "section": "Cutscenes",
+      "label": "The game's black cinema bars mean a cutscene: straight to the cinema screen, never on the HUD panel (BUG-033)",
+      "stage": 10
+    },
     "cutscene.smooth_audio_clock": {
       "type": "bool",
       "default": true,
@@ -1093,6 +1100,13 @@
       "section": "Rendering",
       "label": "Turn the aiming marks to face you (they are drawn facing the game's camera)",
       "stage": 2
+    },
+    "dev.fake_cinema_bars": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Draw the game's black cinema bars during play, to test cutscene.bars_detect",
+      "stage": 10
     },
     "dev.hud_only_draw": {
       "type": "int",

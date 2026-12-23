@@ -413,19 +413,25 @@ bool RawCutscene() {
 // the settle time; OnPresent updates it once per frame.
 std::atomic<bool> g_cutStable{false};
 bool InCutscene() { return g_cutStable.load(); }
+// cutscene.bars_detect (BUG-033): the game's own cinema bars mean a cutscene, at
+// once: no settle time, and it also holds for short scenes inside a level.
+std::atomic<int> g_barsAge{1000};  // pictures since the bars were last drawn
+void NoteCinemaBars() { g_barsAge = 0; }
 void UpdateCutscene() {
     static bool raw = false;
     static uint32_t since = 0;
-    const bool now = RawCutscene();
+    const bool bars = g_barsAge.fetch_add(1) < 3 && !InIntro();
+    if (g_barsAge.load() > 1000) g_barsAge = 1000;
+    const bool now = bars || RawCutscene();
     const uint32_t t = time_scale::RealTicks();
     if (now != raw) raw = now, since = t;
     const double settle = live_config::Get()->GetFloat("table.cutscene_settle_s");
-    if (raw != g_cutStable.load() && (settle <= 0.0 || t - since >= static_cast<uint32_t>(settle * 1000.0))) {
+    if (raw != g_cutStable.load() && (bars || settle <= 0.0 || t - since >= static_cast<uint32_t>(settle * 1000.0))) {
         g_cutStable = raw;
         unsigned x = 0, y = 0, w = 0, h = 0;
         viewports::Picture(x, y, w, h);
-        LOG_I("camera_hook: cutscene %s (letterbox %s: picture %ux%u at y=%u; front end %s; %u camera records; held %u ms)",
-              raw ? "starts" : "ends", Letterboxed() ? "yes" : "no", w, h, y, FrontEnd() ? "yes" : "no",
+        LOG_I("camera_hook: cutscene %s (cinema bars %s; letterbox %s: picture %ux%u at y=%u; front end %s; %u camera records; held %u ms)",
+              raw ? "starts" : "ends", bars ? "yes" : "no", Letterboxed() ? "yes" : "no", w, h, y, FrontEnd() ? "yes" : "no",
               g_stableRecords.load(), static_cast<unsigned>(t - since));
     }
 }

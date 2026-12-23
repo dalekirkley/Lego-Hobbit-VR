@@ -336,3 +336,11 @@ Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 10 | 
 - Cause: tools/gen_schema.py leaves out settings of a later stage than built_through_stage (2); input.snapshot_button was marked stage 10, so it read as off. Claude's test took the snapshot with a trigger file, not the button.
 - Fix: built_through_stage is 10; the build now stops if the code reads a setting the table lacks. The unused cutscene.screen was removed.
 - Not checked: the button itself (the pretend headset has no controllers).
+
+### BUG-033: two large black bars across the view in a quick cutscene
+Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 10 | Reported: user, 2026-12-23 (bonus level Friend or Foe)
+- User: "there is a point where a quick cutscene has two large black bars in the middle of the screen."
+- Cause: the game draws its cinema bars as two black strips after the final filter, where everything counts as HUD, so in 3D they land on the HUD panel. In the user's log the game cut to a cutscene at 11:04:54.92 and the cinema screen came at 11:04:55.38: about half a second of 3D.
+- Fix: cutscene.bars_detect (default on), src/render/cinema_bars.h: the two strips are recognised by their shape, never drawn in 3D, and mean "cutscene" at once (no 0.25 s wait). This also covers short scenes the camera count misses (D-015).
+- Checked in the test game: bars found through the opening cutscene and the start of On the Doorstep; none in 78 s of play there. dev.fake_cinema_bars draws the same strips during play: on the panel with the fix off, straight to the cinema screen with it on, back to 3D after.
+- Not checked: the scene in Friend or Foe itself.
