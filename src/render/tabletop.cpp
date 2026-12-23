@@ -15,6 +15,7 @@
 #include "core/time_scale.h"
 #include "core/entry.h"
 #include "core/table_math.h"
+#include "core/map_travel.h"
 #include "core/view_align.h"
 #include "diagnostics/log.h"
 #include "render/camera_hook.h"
@@ -346,7 +347,25 @@ void OnPresent() {
     const bool flatPlay = cfg->GetBool("table.gameplay_screen");
     // table.map_screen (BUG-021): the map is drawn for a 16:9 picture; in 3D the
     // headset's wide view showed the desk and the map beyond its frame
-    const bool map = cfg->GetBool("table.map_screen") && camera_hook::MapOpen();
+    // table.map_travel_screen (BUG-022): and it stays there while the game flies
+    // the character to the chosen place, or until the new area loads
+    static map_travel::State s_travel;
+    {
+        const bool was = s_travel.on;
+        table::Vec3 p;
+        const bool have = want && ReadPlayer(p);
+        const float pos[3] = {p.x, p.y, p.z};
+        const map_travel::End end =
+            map_travel::Update(s_travel, want && camera_hook::MapOpen(), static_cast<int>(camera_hook::StableCameras()),
+                               gameHolds || !want, have ? pos : nullptr, dt);
+        if (s_travel.on && !was)
+            LOG_I("tabletop: map closed (%d cameras, %d in play) - waiting to see if this is a journey", s_travel.mapCams, s_travel.playCams);
+        if (end != map_travel::End::None)
+            LOG_I("tabletop: map journey over after %.1f s: %s (%s, %u cameras, %.1f units/s)", s_travel.t, map_travel::EndText(end),
+                  s_travel.flying ? "flew" : "did not fly", camera_hook::StableCameras(), s_travel.speed);
+    }
+    const bool travel = s_travel.on && cfg->GetBool("table.map_travel_screen");
+    const bool map = cfg->GetBool("table.map_screen") && (camera_hook::MapOpen() || travel);
     const bool screen = want && (flatPlay || map || (cfg->GetBool("table.cutscene_screen") && (story || event)));
     static bool s_screen = false;
     if (screen != s_screen) {

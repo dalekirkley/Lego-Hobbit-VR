@@ -20,6 +20,7 @@
 #include "render/view_math.h"
 #include "render/camera_hook.h"
 #include "schema_gen.h"
+#include "core/map_travel.h"
 #include "reserve_keeper.h"
 
 static int g_failed = 0, g_passed = 0;
@@ -293,6 +294,43 @@ int main() {
         r = play(4, true, true, true, -1, -1, 400);
         CHECK(r.wins == ReserveKeeper::kTestLosses);  // the test ends by itself
         CHECK(r.last < 240);
+    }
+
+    // table.map_travel_screen: the journeys measured 2026-12-22
+    {
+        using namespace map_travel;
+        struct Out { End end = End::None; float at = -1; };
+        // cams/speed as functions of the time since the map closed
+        const auto go = [](int playCams, auto camsAt, auto speedAt, auto holdsAt, bool jump) {
+            State s;
+            const float dt = 1.0f / 144;
+            float pos[3] = {200, 15, 244};
+            for (int i = 0; i < 200; ++i) Update(s, false, playCams, false, pos, dt);
+            for (int i = 0; i < 400; ++i) Update(s, true, i < 30 ? playCams : 27, false, pos, dt);
+            Out o;
+            for (float t = 0; t < 200; t += dt) {
+                if (jump && t > 0.02f && t < 0.02f + dt) pos[1] += 35;
+                pos[0] += speedAt(t) * dt;
+                const End e = Update(s, false, camsAt(t), holdsAt(t), pos, dt);
+                if (e != End::None) { o.end = e; o.at = t; break; }
+            }
+            CHECK(!s.on);
+            return o;
+        };
+        const auto never = [](float) { return false; };
+        const auto flight = [](float t) { return t < 20.0f ? 12.0f : t < 20.5f ? 2.3f : t < 25.5f ? 20.0f : 0.5f; };
+        Out o = go(35, [](float t) { return t < 25.6f ? 28 : 35; }, flight, never, true);
+        CHECK(o.end == End::Arrived && o.at > 25.0f && o.at < 26.5f);  // the slow moment at 20 s does not end it
+        o = go(28, [](float) { return 28; }, flight, never, true);
+        CHECK(o.end == End::Arrived && o.at > 26.0f && o.at < 27.5f);  // an area where the cameras say nothing
+        o = go(35, [](float t) { return t < 0.2f ? 27 : 35; }, [](float) { return 3.0f; }, never, false);
+        CHECK(o.end == End::Closed && o.at < 0.3f);  // only closed: straight back to 3D
+        o = go(28, [](float) { return 28; }, [](float) { return 3.0f; }, never, false);
+        CHECK(o.end == End::Closed && o.at < 0.5f);
+        o = go(35, [](float t) { return t < 3.7f ? 28 : 15; }, [](float) { return 0.0f; }, [](float t) { return t >= 3.7f; }, false);
+        CHECK(o.end == End::Loading && o.at > 4.5f);  // 0.8 s after the event screen has taken over
+        o = go(35, [](float) { return 28; }, [](float) { return 0.0f; }, never, false);
+        CHECK(o.end == End::Timeout && o.at < 8.5f);  // never stuck on the flat screen
     }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);
