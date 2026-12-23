@@ -346,9 +346,9 @@ Status: fixed; user, 2026-12-23: "Works better now" | Severity: 3 | Stage: 10 | 
 - Not checked: the scene in Friend or Foe itself.
 
 ### BUG-034: the game starts without VR focus (Resume needed in the SteamVR menu)
-Status: likely cause found, waiting for the user to switch a SteamVR setting back on | Severity: 3 | Stage: 10 | Reported: user, 2026-12-23
+Status: closed; the user switched the setting back on, 2026-12-23: "that fixed it" | Severity: 3 | Stage: 10 | Reported: user, 2026-12-23
 - User: "it doesn't start with VR focus and I have to bring up the SteamVR menu and select resume to get focus."
 - Evidence: the SteamVR menu is open when the game is started from it, and it stays open until "return_to_game" (2026-12-23 11:48:47). The headset program is VISIBLE at 11:48:43.3 and FOCUSED at 11:48:47.5. Delays since 2026-12-21 13:04 are 2 to 18 s; before that mostly about 0.05 s.
-- Likely cause: SteamVR's setting dashboard.autoShowGameTheater (default on) is off. SteamVR's own menu code closes the menu when a started game's frame appears, but only with that setting on. It was switched off around 13:00 on 2026-12-21 as a try for BUG-010, which it did not fix (vr.show_game_window off did), and it was never switched back.
+- Cause: SteamVR's setting dashboard.autoShowGameTheater (default on) is off. SteamVR's own menu code closes the menu when a started game's frame appears, but only with that setting on. It was switched off around 13:00 on 2026-12-21 as a try for BUG-010, which it did not fix (vr.show_game_window off did), and it was never switched back.
 - Fix: switch it back on in SteamVR. No mod change; other players have it on by default.
-- Not proven: every earlier run with it on also had the game window visible. If the curved second screen (BUG-010) returns, switch it off again and close the menu from the mod instead.
+- If the curved second screen (BUG-010) returns, switch it off again and close the menu from the mod instead.
