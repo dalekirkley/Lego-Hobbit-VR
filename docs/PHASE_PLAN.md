@@ -1,6 +1,6 @@
 # Phase plan
 
-## Status: LEGO The Hobbit VR, 2026-12-21
+## Status: LEGO The Hobbit VR, 2026-12-23
 Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) built; PLAYTEST-2B (one headset test of all of it) waiting on you
 
 ✅ Done   Game checked · reuse map · backups · Stage 0 (PLAYTEST-0 passed) · Stage 1 (PLAYTEST-1 passed) · controllers work (your check, BUG-007)
@@ -8,9 +8,9 @@ Mode: agentic | Gate: hard | Stage 2 of 10 built; Harry Potter port (D-013) buil
 🚧 In progress   Nothing: the port is done
 ⬜ Not started   Installer and the rest of Stages 3-10 checks
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here: shader precompile, extra motion-blur fix, spell rings, camera-finding tools (D-019)
-❓ Need from you   Q-002 GitHub repo link (only needed for uploading)
+❓ Need from you   Nothing open
 🐞 Open bugs   BUG-013 (judder; fix 2 installed: buffer copies) · BUG-014 (depth mismatch while moving; fix installed) · BUG-012 (cinema-screen flicks; fix 2 installed) · BUG-010 (curved screen; fixed, one more check) · BUG-005 / BUG-008 (need your check) · BUG-004 (sev-3) · BUG-006 (sev-4)
-▶ Next   You: a short play session: aim with a bow or thrower (BUG-028), look up and down with the stick (BUG-029), water (BUG-027), no blue ring under your character (D-023). Me: depending on the answers.
+▶ Next   BUG-027, BUG-028, BUG-029 and D-023 passed the headset check on 2026-12-23. You: longer play sessions, to see whether the judder (BUG-015) stays away.
 
 ---
 

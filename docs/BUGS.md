@@ -293,7 +293,7 @@ Status: verified by the user 2026-12-22 ("changing time of day now stays on cine
 - Fix: table.camp_screen (default on), src/core/camp_scene.h: arriving on that spot from far away keeps the cinema screen until the character leaves it (limit 120 s). Checked in the test game: flat for the whole scene, 3D again after it. Only this one campsite was tried.
 
 ### BUG-027: reflections in water follow the head
-Status: reopened 2026-12-22, second fix waiting for the user's headset check | Severity: 3 | Stage: 2 | Reported: 2026-12-22 (20:05 session)
+Status: verified by the user in the headset, 2026-12-23 ("all fixed"), second fix | Severity: 3 | Stage: 2 | Reported: 2026-12-22 (20:05 session)
 - User: "the screen space reflections in the water follow your head movement, which isn't right."
 - Cause: not screen space (the game's own setting for that is off). Water, puddles and shiny things mirror a fixed picture of the surroundings, and sun and moon glare is added by the light passes. Both use the direction to the eye as if the mirrored thing were endlessly far away, so on a desk-size world they slide with the head.
 - Fix: render.steady_reflections (default on; switched live), src/core/shader_scan.h and src/render/reflections.*: in the pixel shaders that do this, the one "normalise(-place)" gets an offset from the eye to the game camera. Fog, depth, lamps and shadows keep the eye's place.
@@ -308,7 +308,7 @@ Status: reopened 2026-12-22, second fix waiting for the user's headset check | S
 BUG-015, 2026-12-22 (21:36 session): user: "no judder occurred during the play session." Stays open until more long sessions agree.
 
 ### BUG-028: the aiming mark is at the wrong depth
-Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (21:36 session)
+Status: verified by the user in the headset, 2026-12-23 ("all fixed") | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (21:36 session)
 - User: "remember how targeting depth was incorrect in Harry Potter, it's the same here too."
 - Cause (same as Harry Potter's BUG-018): the bow's turning cross is a flat square 1 unit in front of the game's camera, drawn with the HUD. In the headset it sat on the HUD panel, not on the target.
 - Fix: render.target_ring_depth, render.target_ring_face_eye (default on), src/render/target_ring.*, ported from Harry Potter: the depth of the scene is measured along the line from the game camera through the mark, and the mark is drawn there for each eye. Difference from Harry Potter: here the game finds the spot with its own camera, not the eye's.
@@ -316,6 +316,6 @@ Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | R
 - Left over (sev-4): the faint blue glow while the bow is drawn is still on the HUD panel, near its middle.
 
 ### BUG-029: looking up or aiming tips the whole world
-Status: fixed, waiting for the user's headset check | Severity: 2 (comfort) | Stage: 2 | Found by the test for BUG-028, 2026-12-22
+Status: verified by the user in the headset, 2026-12-23 ("all fixed") | Severity: 2 (comfort) | Stage: 2 | Found by the test for BUG-028, 2026-12-22
 - Cause: the frame's first camera is not tilted, the ones that draw the scene are. The mod kept the difference, so the world tipped (8 degrees in the test) and stayed tipped after aiming.
 - Fix: play.ignore_camera_tilt (default on), OnlyTilted in src/render/view_math.h. Checked in the test game with the switch on and off.
