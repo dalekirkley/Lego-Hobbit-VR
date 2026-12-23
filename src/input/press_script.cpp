@@ -31,6 +31,9 @@ bool Parse(const std::string& text, std::vector<Step>& out, std::string& error) 
             name = name.substr(0, colon);
         }
         uint32_t ms = kDefaultHoldMs;
+        std::string& last = dur.empty() ? name : dur;
+        const bool joined = !last.empty() && last.back() == '~';
+        if (joined) last.pop_back();
         if (!dur.empty()) {
             char* end = nullptr;
             const unsigned long v = std::strtoul(dur.c_str(), &end, 10);
@@ -57,7 +60,7 @@ bool Parse(const std::string& text, std::vector<Step>& out, std::string& error) 
             start = plus + 1;
         }
         out.push_back({mask, ms});
-        out.push_back({0, kGapMs});
+        if (!joined) out.push_back({0, kGapMs});
         return true;
     };
     for (char c : text) {

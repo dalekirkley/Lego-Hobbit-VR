@@ -122,6 +122,8 @@ int main() {
         CHECK(press::ButtonsAt(s, press::kDefaultHoldMs + 10) == 0);
         CHECK(press::ButtonsAt(s, press::TotalMs(s)) == 0);
         CHECK(!press::Parse("jump", s, err));
+        CHECK(press::Parse("y:900~ y+lup:300 a~ b", s, err) && s.size() == 6 && press::TotalMs(s) == 900 + 300 + 2 * press::kGapMs + 2 * press::kDefaultHoldMs);
+        CHECK(press::ButtonsAt(s, 900) == (press::ButtonMask("y") | press::kStickUp));
         CHECK(!press::Parse("wait", s, err));
     }
     // HUD camera rule (camera hook): unrotated and near the origin = HUD
@@ -338,8 +340,6 @@ int main() {
         CHECK(!s.Frame(28, 29));
     }
 
-    // render.steady_reflections: the change to a mirroring pixel shader
-    {
     {   // render.water_mirror_camera: what still water mirrors, drawn for an eye
         const float p = -0.11f, yaw = 0.6f, cp = std::cos(p), sp = std::sin(p), cy = std::cos(yaw), sy = std::sin(yaw);
         const float game[16] = {cy, 0, -sy, 0, -sy * sp, cp, -cy * sp, 0, sy * cp, sp, cy * cp, 0, 190, 18, 249, 1};
@@ -378,6 +378,8 @@ int main() {
         CHECK(!OnlyTilted(cube, main, a, b));
     }
 
+    // render.steady_reflections: the change to a mirroring pixel shader
+    {
         using namespace shader_scan;
         std::vector<uint32_t> ps = {0xFFFF0300, 0x0006FFFE}, out;
         ps.resize(8);
@@ -421,11 +423,11 @@ int main() {
         auto other = ps;  // no direction to the viewer at all
         other[at + 2] = 0x90E40003;
         CHECK(ShiftViewer(other.data(), out) == Shift::None);
-    }
-
         auto plain = ps;  // lamp glare: no surround picture, still shifted
         plain[2] ^= 0xFF, plain[4] ^= 0xFF;
         CHECK(ShiftViewer(plain.data(), out) == Shift::Surface);
+    }
+
     // table.camp_screen: the time-of-day scene measured 2026-12-22
     {
         camp_scene::State s;

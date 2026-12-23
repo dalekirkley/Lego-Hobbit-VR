@@ -1080,6 +1080,34 @@
       "label": "HUD panel: show it (VR Options > HUD); off = no on-screen info at all while playing",
       "stage": 2
     },
+    "render.target_ring_depth": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Aiming marks (the bow's target cross) shown at the target's depth in the headset instead of on the HUD panel (BUG-028)",
+      "stage": 2
+    },
+    "render.target_ring_face_eye": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "Turn the aiming marks to face you (they are drawn facing the game's camera)",
+      "stage": 2
+    },
+    "dev.ring_log": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Developer: log the aiming marks render.target_ring_depth looks at (BUG-028)",
+      "stage": 2
+    },
+    "hud.hide_player_marker": {
+      "type": "bool",
+      "default": true,
+      "section": "HUD",
+      "label": "No blue ring on the ground under the character you are playing",
+      "stage": 2
+    },
     "hud.dial_steady": {
       "type": "bool",
       "default": true,

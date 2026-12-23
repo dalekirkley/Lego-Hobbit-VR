@@ -36,6 +36,8 @@
 #include "render/ex_pools.h"
 #include "input/cutscene_ff.h"
 #include "render/hud_panel.h"
+#include "render/player_marker.h"
+#include "render/target_ring.h"
 #include "render/reflections.h"
 #include "render/osd.h"
 #include "ui/vr_options.h"
@@ -381,6 +383,8 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     WatchFront();
     lhobvr::tabletop::OnPresent();       // after the bridge: the camera for the next frame's eye (Harry Potter's views)
     lhobvr::reflections::OnPresent();
+    lhobvr::player_marker::OnPresent();
+    lhobvr::target_ring::OnPresent();
     lhobvr::cutscene_ff::OnPresent();  // hold to fast-forward (Harry Potter); sets the speed for the clock below
     lhobvr::time_scale::OnPresent();
     lhobvr::audio_clock::LogStats();

@@ -17,7 +17,9 @@
 // in the flat picture. Live: switching the flag off brings the old HUD back.
 // Needs the D3D9Ex device (vr.d3d9ex). Not with diagnostics.recon (same hooks).
 #include "render/hud_panel.h"
+#include "render/player_marker.h"
 #include "render/reflections.h"
+#include "render/target_ring.h"
 
 #include <windows.h>
 #include <d3d9.h>
@@ -228,11 +230,19 @@ void DumpDraw(const char* kind, UINT prims) {
 template <typename F>
 HRESULT Route(const char* kind, UINT prims, F draw) {
     const Hud route = Classify();
-    (void)kind, (void)prims;  // target_ring (spell-target ring) is not ported yet
+    if (route != Hud::NotHud && target_ring::IsRing(g_dev, prims)) {  // BUG-028: at its target, in both eyes' pictures
+        EndRedirect();
+        target_ring::Saved old;
+        target_ring::SetEye(g_dev, old);
+        const HRESULT hr = draw();
+        target_ring::Restore(g_dev, old);
+        return hr;
+    }
     switch (route) {
         case Hud::NotHud:
             if (g_redirected) EndRedirect();
-            if (reflections::Hidden()) return D3D_OK;
+            if (reflections::Hidden() || player_marker::Hidden(g_dev)) return D3D_OK;
+            if (g_curVS) g_afterFilter ? target_ring::BeforeFinalFilter(g_dev) : target_ring::BeforeSceneDraw(g_dev);
             reflections::BeforeDraw(g_dev);
             return draw();
         case Hud::Skip:
@@ -270,11 +280,12 @@ HRESULT STDMETHODCALLTYPE HCreatePS(IDirect3DDevice9* d, const DWORD* code, IDir
     const DWORD* use = reflections::Rewrite(code, buf);
     HRESULT hr = g_createPS(d, use, ps);
     if (FAILED(hr) && use != code) use = code, hr = g_createPS(d, code, ps);
-    if (SUCCEEDED(hr) && ps) reflections::NotePixelShader(code, *ps, use != code);
+    if (SUCCEEDED(hr) && ps) reflections::NotePixelShader(code, *ps, use != code), player_marker::NotePixelShader(code, *ps);
     return hr;
 }
 HRESULT STDMETHODCALLTYPE HSetPS(IDirect3DDevice9* d, IDirect3DPixelShader9* ps) {
     reflections::SetPixelShader(ps);
+    player_marker::SetPixelShader(ps);
     return g_setPS(d, ps);
 }
 HRESULT STDMETHODCALLTYPE HSetRT(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9* s) {

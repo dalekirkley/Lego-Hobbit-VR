@@ -151,3 +151,12 @@ Tried (each built, checked without the headset, installed; user: "not fixed" aft
 Evidence: every measure we log now says delivery and game timing are even, yet the user still sees judder while the camera follows Bilbo, and none while only the head moves. So either what we log is not what the game uses (e.g. the game reads its clock at uneven moments within a frame, or interpolates camera/character on its own fixed tick), or the headset-timed clock itself (Hobbit-only; Harry Potter never had it and played smooth after BUG-008) is the cause.
 Next rung: A/B the game clock. New VR Options row "Game Clock Headset/Even" (vr.headset_clock; page 2, replacing Reset All there - Reset All stays in the hold-View list). Even = Harry Potter's clock. If Even is smooth, the headset clock is the culprit and becomes default-off. If both judder, next diagnostic is logging the clock values the game actually reads inside each frame.
 From the user: one short A/B in the headset (no capture needed).
+
+### D-023 — No blue ring under the played character
+Date: 2026-12-22  Stage: 2
+User: "can we remove the blue character selected icon that shows at the feet of the current in play character". Chose: hud.hide_player_marker (default on), src/render/player_marker.*: leaves out the draws of the one pixel shader that has both blobShadow_tex and g_BlobShadows_FS. The character shadows use another shader and stay.
+Not checked: whether a second player's ring uses the same shader (it would go too).
+
+### D-024 — The view never tilts with the game's camera
+Date: 2026-12-22  Stage: 2
+Chose: drop the tilt between the frame's first camera and the scene's (play.ignore_camera_tilt, BUG-029); a turn sideways is kept. Reason: a world that tips without the head moving is a known cause of nausea. Cost: looking up or down with the stick no longer does anything visible in 3D; the player looks with the head.

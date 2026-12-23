@@ -7,6 +7,7 @@
 //   lup ldown lleft lright   left thumbstick fully pushed that way (walk)
 //   a+b          press together
 //   start:400    hold for 400 ms (default 120 ms)
+//   y:900~       the next step follows at once: buttons in both stay held
 //   wait:1500    pause 1500 ms (every press is also followed by a 150 ms gap)
 // Unknown tokens make Parse fail (error names the token).
 #include <cstdint>

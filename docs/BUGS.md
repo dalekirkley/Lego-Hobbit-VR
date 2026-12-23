@@ -287,16 +287,35 @@ BUG-015, 2026-12-22 (20:05 session): user: "after a longer play session the judd
 - Not known yet: whether the black pictures before the pause change the result on SteamVR, and whether the judder the user sees goes away with the reserve. That is a hypothesis from sessions that matched.
 
 ### BUG-026: changing the time of day shows in 3D
-Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (20:05 session)
+Status: verified by the user 2026-12-22 ("changing time of day now stays on cinema screen") | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (20:05 session)
 - User: "changing the time of day should be a cinematic, not vr."
 - Cause (measured in the test game at the campsite near Bree): the 26 s campfire scene counts as normal play for the game. The character is moved to a small set at (3.6, -19.7, -5.3) while the question is still up, and back afterwards.
 - Fix: table.camp_screen (default on), src/core/camp_scene.h: arriving on that spot from far away keeps the cinema screen until the character leaves it (limit 120 s). Checked in the test game: flat for the whole scene, 3D again after it. Only this one campsite was tried.
 
 ### BUG-027: reflections in water follow the head
-Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 2 | Reported: 2026-12-22 (20:05 session)
+Status: reopened 2026-12-22, second fix waiting for the user's headset check | Severity: 3 | Stage: 2 | Reported: 2026-12-22 (20:05 session)
 - User: "the screen space reflections in the water follow your head movement, which isn't right."
 - Cause: not screen space (the game's own setting for that is off). Water, puddles and shiny things mirror a fixed picture of the surroundings, and sun and moon glare is added by the light passes. Both use the direction to the eye as if the mirrored thing were endlessly far away, so on a desk-size world they slide with the head.
 - Fix: render.steady_reflections (default on; switched live), src/core/shader_scan.h and src/render/reflections.*: in the pixel shaders that do this, the one "normalise(-place)" gets an offset from the eye to the game camera. Fog, depth, lamps and shadows keep the eye's place.
 - Check: head 0.4 m sideways, puddle in Bree, ground lined up: mean difference 14.0 off, 4.6 on. Hiding the moonlight pass confirmed where the glare comes from.
 - Tried first and dropped: swapping c8 (used for fog height only) and the view matrix (also moves fog and depth).
 - Left over (sev-4): 7 shaders of one rarer kind of see-through water, and the light passes without glare, are unchanged. Open water (lake, river) was not looked at.
+- Reopened 2026-12-22 (21:36 session), user: "reflections still move with head tracking."
+- Second cause: still water shows a picture the game draws from an upside-down camera below the surface. The mod kept that camera's offset from the frame's first camera, so it swung against the head and sat up to 1.6 units off.
+- Second fix: render.water_mirror_camera (default on), src/render/view_math.h and tabletop.cpp: that picture is drawn from exactly below each eye. Measured: at most 0.01 off standing, 0.11 while walking with a swaying head. render.steady_reflections now also covers lamp glare and the see-through water left out before (2708 of 3924 shaders; one toon shader left out), and keeps working while walking.
+- Open water (lake, river) was still not looked at.
+
+BUG-015, 2026-12-22 (21:36 session): user: "no judder occurred during the play session." Stays open until more long sessions agree.
+
+### BUG-028: the aiming mark is at the wrong depth
+Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (21:36 session)
+- User: "remember how targeting depth was incorrect in Harry Potter, it's the same here too."
+- Cause (same as Harry Potter's BUG-018): the bow's turning cross is a flat square 1 unit in front of the game's camera, drawn with the HUD. In the headset it sat on the HUD panel, not on the target.
+- Fix: render.target_ring_depth, render.target_ring_face_eye (default on), src/render/target_ring.*, ported from Harry Potter: the depth of the scene is measured along the line from the game camera through the mark, and the mark is drawn there for each eye. Difference from Harry Potter: here the game finds the spot with its own camera, not the eye's.
+- Check (test game, Tauriel's bow at Ravenhill): the mark stays on the same stone of the wall, 6 units away, with the head 25 cm left and right and turned 15 degrees. Only the bow was tried; a mark locked on an enemy and Bilbo's thrown stones were not.
+- Left over (sev-4): the faint blue glow while the bow is drawn is still on the HUD panel, near its middle.
+
+### BUG-029: looking up or aiming tips the whole world
+Status: fixed, waiting for the user's headset check | Severity: 2 (comfort) | Stage: 2 | Found by the test for BUG-028, 2026-12-22
+- Cause: the frame's first camera is not tilted, the ones that draw the scene are. The mod kept the difference, so the world tipped (8 degrees in the test) and stayed tipped after aiming.
+- Fix: play.ignore_camera_tilt (default on), OnlyTilted in src/render/view_math.h. Checked in the test game with the switch on and off.
