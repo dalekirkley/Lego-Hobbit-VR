@@ -39,6 +39,7 @@
 #include "render/player_marker.h"
 #include "render/target_ring.h"
 #include "render/reflections.h"
+#include "render/ribbons.h"
 #include "render/osd.h"
 #include "ui/vr_options.h"
 #include "render/tabletop.h"
@@ -638,7 +639,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         g_deviceHooked = ok ? 1 : 0;
         lhobvr::xinput_hook::Install();
         if (VrOn()) lhobvr::hud_panel::Install(*out, g_deviceIsEx, false);  // Harry Potter's HUD panel (hud.panel)
-        lhobvr::camera_hook::Install();
+        if (lhobvr::camera_hook::Install() && lhobvr::entry::KnownBuild()) lhobvr::ribbons::Install();  // render.chain_follows_eye (BUG-035)
         lhobvr::vr_options::Install();  // "VR Options" line in the pause menu (ui.vr_options)
         lhobvr::time_scale::Install();
         lhobvr::audio_clock::Install();  // cutscene.smooth_audio_clock (BUG-015)

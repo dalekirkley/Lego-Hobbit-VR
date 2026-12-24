@@ -19,6 +19,7 @@
 #include "render/hud_panel.h"
 #include "render/camera_hook.h"
 #include "render/cinema_bars.h"
+#include "render/ex_pools.h"
 #include "render/player_marker.h"
 #include "render/reflections.h"
 #include "render/target_ring.h"
@@ -35,6 +36,7 @@
 #include "MinHook.h"
 #include "core/config.h"
 #include "diagnostics/log.h"
+#include "diagnostics/watch.h"
 #include "render/tabletop.h"
 
 
@@ -321,9 +323,77 @@ bool IsCinemaBar(const char* kind, UINT prims) {
     return bar;
 }
 
+bool IsPlain(const float w[16]) {  // no placement of its own
+    static const float one[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    for (int i = 0; i < 16; ++i)
+        if (fabsf(w[i] - one[i]) > 1e-4f) return false;
+    return true;
+}
+int g_dpType = 0;
+int g_hideTriangles = 0;  // dev.hide_triangles: leave out the draws with this many triangles (0 = none)
+// developer check (lhobvr_alldraws with diagnostics.recon, BUG-035): every draw of
+// one picture with where it is placed, and the cameras it is drawn with
+int g_allDump = 0, g_allIdx = 0;
+void DumpAll(const char* kind, UINT prims) {
+    static float s_vp[32];
+    float vp[36], w[16];
+    if (FAILED(g_dev->GetVertexShaderConstantF(0, vp, 9)) || FAILED(g_dev->GetVertexShaderConstantF(48, w, 4))) return;
+    if (!g_allIdx++) {
+        float eye[16], game[16];
+        tabletop::LastView(eye);
+        const bool ok = camera_hook::MainCameraWorld(game);
+        for (const float* m : {eye, game})
+            LOG_I("all_cam: %s %d eye %d [%.5f %.5f %.5f | %.5f %.5f %.5f | %.5f %.5f %.5f | %.5f %.5f %.5f]", m == eye ? "eye" : "game", ok, tabletop::FrameEye(), m[0], m[1],
+                  m[2], m[4], m[5], m[6], m[8], m[9], m[10], m[12], m[13], m[14]);
+        memset(s_vp, 0, sizeof(s_vp));
+    }
+    if (memcmp(s_vp, vp, sizeof(s_vp)) != 0) {
+        memcpy(s_vp, vp, sizeof(s_vp));
+        LOG_I("all_view: #%d vp [%.4g %.4g %.4g %.4g | %.4g %.4g %.4g %.4g | %.4g %.4g %.4g %.4g | %.4g %.4g %.4g %.4g] v [%.4g %.4g %.4g | %.4g %.4g %.4g | %.4g %.4g %.4g | %.4g %.4g %.4g] c8 %.4g %.4g %.4g",
+              g_allIdx, vp[0], vp[1], vp[2], vp[3], vp[4], vp[5], vp[6], vp[7], vp[8], vp[9], vp[10], vp[11], vp[12], vp[13], vp[14], vp[15], vp[16], vp[17], vp[18], vp[20],
+              vp[21], vp[22], vp[24], vp[25], vp[26], vp[28], vp[29], vp[30], vp[32], vp[33], vp[34]);
+    }
+    LOG_I("all_draw: #%d %s %u rt %03X vs%d w [%.4f %.4f %.4f %.3g | %.4f %.4f %.4f %.3g | %.4f %.4f %.4f %.3g | %.4f %.4f %.4f %.3g]", g_allIdx, kind, prims,
+          static_cast<unsigned>(reinterpret_cast<uintptr_t>(g_gameRT0) & 0xFFF), g_vsIds.count(g_curVS) ? g_vsIds[g_curVS] : 0, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8],
+          w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+    if (strcmp(kind, "DP") != 0 || !IsPlain(w) || prims > 400) return;
+    // built straight in the world: where its corners are
+    DWORD z = 0, zw = 0, ab = 0, sb = 0, db = 0, at = 0, cull = 0;
+    g_dev->GetRenderState(D3DRS_ZENABLE, &z), g_dev->GetRenderState(D3DRS_ZWRITEENABLE, &zw), g_dev->GetRenderState(D3DRS_ALPHABLENDENABLE, &ab);
+    g_dev->GetRenderState(D3DRS_SRCBLEND, &sb), g_dev->GetRenderState(D3DRS_DESTBLEND, &db), g_dev->GetRenderState(D3DRS_ALPHATESTENABLE, &at), g_dev->GetRenderState(D3DRS_CULLMODE, &cull);
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    if (FAILED(g_dev->GetStreamSource(0, &vb, &off, &stride)) || !vb) return;
+    const UINT n = g_dpType == D3DPT_TRIANGLELIST ? prims * 3 : prims + 2;
+    if (stride == 32 && g_dpType == D3DPT_TRIANGLELIST) {
+        // the game gathers these corners in memory first (pointer at exe+0x177B4B4): who writes them?
+        const uintptr_t src = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + 0x177B4B4) + off + g_dpStart * stride;
+        const uintptr_t addrs[4] = {src, src + 4, 0, 0};
+        const char* const labels[4] = {"corner x", "corner y", "", ""};
+        if (!watch::Active()) watch::Arm(addrs, labels, 4);
+        ex_pools::LogCallers("draws", reinterpret_cast<const void* const*>(_AddressOfReturnAddress()));
+    }
+    void* p = nullptr;
+    std::string t;
+    if (stride && SUCCEEDED(vb->Lock(off + g_dpStart * stride, stride * n, &p, D3DLOCK_READONLY | D3DLOCK_NOOVERWRITE))) {
+        for (UINT v = 0; v < n && t.size() < 2600; ++v) {
+            const float* f = reinterpret_cast<const float*>(static_cast<const char*>(p) + v * stride);
+            char b[64];
+            snprintf(b, sizeof(b), "(%.4f %.4f %.4f) ", f[0], f[1], f[2]);
+            t += b;
+        }
+        vb->Unlock();
+    }
+    vb->Release();
+    LOG_I("all_verts: #%d type %d start %u stride %u z %lu/%lu blend %lu %lu/%lu alphatest %lu cull %lu", g_allIdx, g_dpType, g_dpStart, stride, z, zw, ab, sb, db, at, cull);
+    for (size_t i = 0; i < t.size(); i += 850) LOG_I("all_vtx: #%d %s", g_allIdx, t.substr(i, 850).c_str());
+}
+
 template <typename F>
 HRESULT Route(const char* kind, UINT prims, F draw) {
     const Hud route = Classify();
+    if (g_allDump == 2) DumpAll(kind, prims);
+    if (g_hideTriangles && prims == static_cast<UINT>(g_hideTriangles)) return D3D_OK;
     if (g_flatDump == 2 && prims <= 12) DumpFlat(kind, prims);
     if (IsCinemaBar(kind, prims)) {
         const bool in3D = tabletop::FrameEye() >= 0;
@@ -510,6 +580,7 @@ void DrawFakeBars() {
 HRESULT STDMETHODCALLTYPE HDP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT s, UINT c) {
     if (g_fakeBars) DrawFakeBars();
     g_dpStart = s;
+    g_dpType = t;
     return Route("DP", c, [&] { return g_dp(d, t, s, c); });
 }
 HRESULT STDMETHODCALLTYPE HDIP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT b, UINT mi, UINT nv, UINT si, UINT c) {
@@ -708,6 +779,7 @@ void OnPresent() {
     g_drawIdx = 0;
     g_fakeDone = false, g_fakeBars = cfg->GetBool("dev.fake_cinema_bars");
     g_onlyDraw = cfg->GetInt("dev.hud_only_draw");
+    g_hideTriangles = cfg->GetInt("dev.hide_triangles");
     static DWORD logTick = 0;
     const DWORD t = GetTickCount();
     if (t - logTick >= 10000) {
@@ -720,6 +792,8 @@ void OnPresent() {
         g_bars3D = g_barsFlat = 0;
     }
     if (g_flatDump) g_flatDump = g_flatDump == 1 ? 2 : 0;
+    watch::OnPresent();
+    if (g_allDump) g_allDump = g_allDump == 1 ? 2 : 0, g_allIdx = 0;
     static DWORD drawsTick = 0;
     if (cfg->GetBool("diagnostics.recon") && t - drawsTick >= 100) {
         drawsTick = t;
@@ -728,6 +802,8 @@ void OnPresent() {
         if (wchar_t* sl = wcsrchr(path, L'\\')) {
             wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - path), L"lhobvr_draws");
             if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) DeleteFileW(path), g_flatDump = 1;
+            wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - path), L"lhobvr_alldraws");
+            if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) DeleteFileW(path), g_allDump = 1;
         }
     }
     // developer check: lhobvr_hudshot -> lhobvr_hud.bmp (the newest HUD picture, 32-bit with alpha)

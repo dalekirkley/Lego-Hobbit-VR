@@ -67,6 +67,7 @@ add_library(lhobvr_d3d9 SHARED
   src/diagnostics/gpu_time.cpp
   src/audio/audio_clock.cpp
   src/diagnostics/crash_log.cpp
+  src/diagnostics/watch.cpp
   src/diagnostics/frame_grab.cpp
   src/diagnostics/frame_stats.cpp
   src/diagnostics/mem_scan.cpp
@@ -78,7 +79,7 @@ add_library(lhobvr_d3d9 SHARED
   src/render/d3d9_hooks.cpp
   src/render/camera_hook.cpp
   src/render/ex_pools.cpp
-  src/render/tabletop.cpp src/input/cutscene_ff.cpp src/render/hud_panel.cpp src/render/reflections.cpp src/render/player_marker.cpp src/render/target_ring.cpp src/render/vignette.cpp
+  src/render/tabletop.cpp src/input/cutscene_ff.cpp src/render/hud_panel.cpp src/render/reflections.cpp src/render/player_marker.cpp src/render/ribbons.cpp src/render/target_ring.cpp src/render/vignette.cpp
     src/render/motion_bars.cpp src/render/osd.cpp src/ui/vr_options.cpp
   src/vr/xr_bridge.cpp)
 # fear-vr's shared IPC contract (MIT, pinned checkout) - the 64-bit host is

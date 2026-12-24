@@ -352,3 +352,12 @@ Status: closed; the user switched the setting back on, 2026-12-23: "that fixed i
 - Cause: SteamVR's setting dashboard.autoShowGameTheater (default on) is off. SteamVR's own menu code closes the menu when a started game's frame appears, but only with that setting on. It was switched off around 13:00 on 2026-12-21 as a try for BUG-010, which it did not fix (vr.show_game_window off did), and it was never switched back.
 - Fix: switch it back on in SteamVR. No mod change; other players have it on by default.
 - If the curved second screen (BUG-010) returns, switch it off again and close the menu from the mod instead.
+
+### BUG-035: the chain of a gold pull hook is in the wrong place, and at the wrong depth
+Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 2 | Reported: user, 2026-12-23
+- User: "there is an issue with the character that can grab the gold pull hooks. When his hook is in place, the chain is not shown correctly and the depth is off."
+- Recreated in the test game: On the Doorstep, Dori hanging from the gold hook under the round wall device. In 3D the chain ended well below the hook; on the flat screen it was whole.
+- Cause: the chain is a ribbon the game builds on the processor (exe+0xBF2510). It takes the points into the camera with the camera's view, which in 3D is the eye's, and brings them back with the camera's own place, which is still the flat game's. So the whole chain sat 0.30 lower than the hand (the game camera's tilt), 0.03 to the side in opposite directions for the two eyes (the wrong depth), and one unit aside with the head turned 20 degrees.
+- Fix: render.chain_follows_eye (default on), src/render/ribbons.cpp: the way back is worked out from the view that was used. Ribbons drawn for shadows already match and stay as they are.
+- Checked in the test game with the switch off and on: with it on, the chain starts at the hand to within 0.002 in height in both eyes and with the head turned 20 degrees either way, and reaches the hook. Unit test with the same numbers.
+- Not checked: other ropes and chains, other levels, the headset itself.

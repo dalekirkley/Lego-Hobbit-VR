@@ -390,6 +390,23 @@ int main() {
         CHECK(!OnlyTilted(cube, main, a, b));
     }
 
+    // render.chain_follows_eye: a point taken into an eye's view and back stays where it was
+    // (values from the game with Dori on the chain, 2026-12-23)
+    {
+        const float game[16] = {1, 0, 0, 0, 0, 0.9954f, 0.0958f, 0, 0, -0.0958f, 0.9954f, 0, -8.932f, 10.069f, -0.266f, 1};
+        const float eye[16] = {0.9397f, 0, -0.342f, 0, 0, 1, 0, 0, 0.342f, 0, 0.9397f, 0, -8.901f, 10.069f, -0.267f, 1};
+        const float hand[3] = {-8.950f, 9.663f, 2.885f};
+        float view[16], back[16], there[16], here[3], wrong[3];
+        InvertRigid(view, eye), InvertRigid(back, view);
+        for (int i = 0; i < 16; ++i) CHECK(std::fabs(back[i] - eye[i]) < 1e-3f);
+        for (const float* way : {static_cast<const float*>(back), game}) {
+            MatMul(there, view, way);
+            for (int j = 0; j < 3; ++j) (way == back ? here : wrong)[j] = hand[0] * there[j] + hand[1] * there[4 + j] + hand[2] * there[8 + j] + there[12 + j];
+        }
+        for (int j = 0; j < 3; ++j) CHECK(std::fabs(here[j] - hand[j]) < 2e-3f);
+        CHECK(std::fabs(wrong[0] - hand[0]) > 0.9f && std::fabs(wrong[1] - hand[1]) > 0.25f);  // the fault: a unit aside, 0.3 lower
+    }
+
     // render.steady_reflections: the change to a mirroring pixel shader
     {
         using namespace shader_scan;

@@ -273,6 +273,13 @@
       "label": "Looking up or down with the stick, or aiming, does not tip the whole world in the headset (BUG-029)",
       "stage": 2
     },
+    "render.chain_follows_eye": {
+      "type": "bool",
+      "default": true,
+      "section": "Rendering",
+      "label": "The chain of a character hanging from a gold hook is drawn from the hand to the hook, at the right depth for each eye (BUG-035)",
+      "stage": 2
+    },
     "render.water_mirror_camera": {
       "type": "bool",
       "default": true,
@@ -1106,6 +1113,15 @@
       "default": false,
       "section": "Developer",
       "label": "Draw the game's black cinema bars during play, to test cutscene.bars_detect",
+      "stage": 10
+    },
+    "dev.hide_triangles": {
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 20000,
+      "section": "Developer",
+      "label": "Developer: leave out the drawings with this many triangles (0 = none), to find out what they are",
       "stage": 10
     },
     "dev.hud_only_draw": {

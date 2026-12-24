@@ -704,6 +704,26 @@ void LogStats() {
     }
 }
 
+void LogCallers(const char* what, const void* const* sp) {
+    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    char t[900] = {};
+    for (int i = 0, n = 0; i < 1200 && n < 24; ++i) {
+        uintptr_t v = 0;
+        __try {
+            v = reinterpret_cast<uintptr_t>(sp[i]);
+            if (v < base + 0x1000 || v > base + 0x1200000) continue;
+            const unsigned char* c = reinterpret_cast<const unsigned char*>(v);
+            if (c[-5] != 0xE8 && c[-2] != 0xFF && c[-3] != 0xFF && c[-6] != 0xFF) continue;  // not after a call
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            break;
+        }
+        char b[32];
+        snprintf(b, sizeof(b), " %X@%X", static_cast<unsigned>(v - base), i * 4);
+        strcat_s(t, b), ++n;
+    }
+    LOG_I("callers: %s:%s", what, t);
+}
+
 void OnPresent() {
     if (g_staging) FlushUploads();
 }
