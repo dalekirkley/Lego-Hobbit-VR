@@ -1161,6 +1161,13 @@
       "label": "The minimap keeps its round shape on the HUD panel (BUG-031)",
       "stage": 10
     },
+    "camera.lens_table_reuse": {
+      "type": "bool",
+      "default": true,
+      "section": "HUD",
+      "label": "The character wheel and character screen keep their shape however many areas were loaded: the mod's list of cameras no longer fills up (BUG-036)",
+      "stage": 2
+    },
     "hud.dial_steady": {
       "type": "bool",
       "default": true,

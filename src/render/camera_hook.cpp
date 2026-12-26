@@ -1,4 +1,5 @@
 ﻿#include "render/camera_hook.h"
+#include "render/lens_table.h"
 
 #include <windows.h>
 
@@ -73,40 +74,34 @@ constexpr int kFovIdx = 0x340 / 4, kHwIdx = 0x348 / 4;
 
 // Per record: the lens the game gave it and the one we last put in, so the
 // game's own lens comes back when 3D stops (the record may not be refilled).
-struct LensSlot {
-    float* rec;
-    float gameFov, gameHw, ourFov, ourHw;
-};
-LensSlot g_lens[32];
-unsigned g_lensCount = 0;
+using LensSlot = lens_table::Slot;
+lens_table::Table g_lens;
+std::atomic<bool> g_lensReuse{true};         // camera.lens_table_reuse (BUG-036)
+float g_headFov = 0.0f, g_headHw = 0.0f;  // the headset lens last put in
 SRWLOCK g_lensLock = SRWLOCK_INIT;
 float g_gameFovMain = 0.0f, g_gameHwMain = 0.0f;  // the main record's own lens
-
-LensSlot* FindLens(float* rec) {
-    for (unsigned i = 0; i < g_lensCount; ++i)
-        if (g_lens[i].rec == rec) return &g_lens[i];
-    if (g_lensCount < 32) {
-        g_lens[g_lensCount] = {rec, 0, 0, 0, 0};
-        return &g_lens[g_lensCount++];
-    }
-    return nullptr;
-}
 
 // want: put fov/hw in; otherwise put the game's own back if ours is there.
 void ApplyLens(float* rec, bool want, float fov, float hw, bool isMain) {
     AcquireSRWLockExclusive(&g_lensLock);
     __try {
-        LensSlot* s = FindLens(rec);
+        LensSlot* s = g_lens.Find(rec, g_presentNo.load(), g_lensReuse.load());
         if (s) {
             const float cf = rec[kFovIdx], ch = rec[kHwIdx];
             const bool ours = s->ourFov != 0.0f && cf == s->ourFov && ch == s->ourHw;
-            if (!ours) s->gameFov = cf, s->gameHw = ch;  // the game (re)set it
+            if (!ours) {  // the game (re)set it
+                s->gameFov = cf, s->gameHw = ch;
+                // a record copied from the scene's holds the headset's lens (at the pause menu only its angle)
+                if (g_lensReuse.load() && cf == g_headFov)
+                    s->gameFov = lens_table::GameValue(cf, g_headFov, g_gameFovMain), s->gameHw = lens_table::GameValue(ch, g_headHw, g_gameHwMain);
+            }
             if (isMain) g_gameFovMain = s->gameFov, g_gameHwMain = s->gameHw;
             // only lenses like the scene's (a narrow or odd one is something else)
             const bool sceneLike = s->gameFov > 0.2f && s->gameFov < 2.0f && s->gameHw > 0.2f && s->gameHw < 2.0f;
             if (want && sceneLike) {
                 rec[kFovIdx] = fov, rec[kHwIdx] = hw;
                 s->ourFov = fov, s->ourHw = hw;
+                g_headFov = fov, g_headHw = hw;
             } else if (ours) {
                 rec[kFovIdx] = s->gameFov, rec[kHwIdx] = s->gameHw;
                 s->ourFov = s->ourHw = 0.0f;
@@ -192,11 +187,14 @@ bool IconCamera(const uintptr_t* sp) {
 // lens, so the game's own lens has to be put back (the dial came out squashed).
 void GameLensBack(float* rec) {
     AcquireSRWLockShared(&g_lensLock);
-    const float fov = g_gameFovMain, hw = g_gameHwMain;
+    const float fov = g_gameFovMain, hw = g_gameHwMain, headFov = g_headFov, headHw = g_headHw;
     ReleaseSRWLockShared(&g_lensLock);
     if (!(fov > 0.2f && fov < 2.0f && hw > 0.2f && hw < 2.0f)) return;
     __try {
-        if (rec[kFovIdx] == g_usedFov && rec[kHwIdx] == g_usedHw) rec[kFovIdx] = fov, rec[kHwIdx] = hw;
+        if (g_lensReuse.load())
+            rec[kFovIdx] = lens_table::GameValue(rec[kFovIdx], headFov, fov), rec[kHwIdx] = lens_table::GameValue(rec[kHwIdx], headHw, hw);
+        else if (rec[kFovIdx] == g_usedFov && rec[kHwIdx] == g_usedHw)
+            rec[kFovIdx] = fov, rec[kHwIdx] = hw;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 }
@@ -620,6 +618,7 @@ void OnPresent() {
     g_presentThread = GetCurrentThreadId();
     g_ignoreOtherThreads = live_config::Get()->GetBool("camera.ignore_other_threads");
     g_dialSteady = live_config::Get()->GetBool("hud.dial_steady");
+    g_lensReuse = live_config::Get()->GetBool("camera.lens_table_reuse");
     if (const unsigned stray = g_strayCams.exchange(0)) {
         static unsigned logged = 0;
         if (logged++ < 40) LOG_I("camera_hook: ignored %u camera(s) built in the background (camera.ignore_other_threads)", stray);

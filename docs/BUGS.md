@@ -330,6 +330,7 @@ Status: fixed, waiting for the user's headset check | Severity: 4 | Stage: 10 | 
 Status: fixed, waiting for the user's headset check | Severity: 4 | Stage: 10 | Reported: Claude, 2026-12-22
 - Cause: the game shapes the map (one strip of 27 triangles in screen space) with the main camera's height/width, which is the headset's square lens: 16/9 too wide, measured against the flat picture.
 - Fix: hud.minimap_shape (default on): drawn through a viewport narrowed by game lens / headset lens, left edge kept.
+- Second fix, 2026-12-26: the map was known by an identity viewProj, which its shader does not use, so the value was left over from the draw before and the map went wide now and then. It is now known by its corners (lower left, straight on the screen). Checked: round in 6 of 6 samples while walking, using the wheel and jumping.
 
 ### BUG-032: the snapshot button did nothing in the first 0.9.0 package
 Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 10 | Reported: Claude, 2026-12-23
@@ -361,3 +362,12 @@ Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 2 | R
 - Fix: render.chain_follows_eye (default on), src/render/ribbons.cpp: the way back is worked out from the view that was used. Ribbons drawn for shadows already match and stay as they are.
 - Checked in the test game with the switch off and on: with it on, the chain starts at the hand to within 0.002 in height in both eyes and with the head turned 20 degrees either way, and reaches the hook. Unit test with the same numbers.
 - Not checked: other ropes and chains, other levels, the headset itself.
+
+### BUG-036: character wheel and character screen squashed and spread out
+Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | Reported: user, 2026-12-26 (12:14 session)
+- User: "bringing up the character select wheel was out of proportion, and then when going into the deeper character select it's all off too."
+- Repro: Erebor > a mission in Free Play > Quit to Middle-earth > another mission in Free Play > hold Y, and Extra Characters. Tiny flat icons, far apart, off the sides of the panel.
+- Cause: the mod's list of camera records (the game's lens and ours for each) had 32 places and never gave one back. Each area brings new records, so after a few areas it was full: the scene's new camera got no headset lens, and the wheel's camera was not recognised as holding the headset's. The user's log shows it: in the second visit the mod still used the area before's lens (0.700/0.394 instead of 0.682/0.384).
+- Fix: camera.lens_table_reuse (default on), src/render/lens_table.h: 64 places, and the one unused longest is given away. Values copied from the headset's lens are also recognised one by one, so the pause menu no longer passes the headset's angle off as the game's.
+- Checked in the test game with a copy of the user's save: broken by itself at the second mission with the switch off, right with it on (also at the next area load). Unit test: 20 areas of 20 new records.
+- The user's screenshots were not found: both sticks were pressed in, but the snapshot needs the left grip held as well.

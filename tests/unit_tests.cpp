@@ -17,6 +17,7 @@
 #include "core/pcconfig.h"
 #include "core/project.h"
 #include "core/table_math.h"
+#include "render/lens_table.h"
 #include "render/view_math.h"
 #include "render/camera_hook.h"
 #include "schema_gen.h"
@@ -388,6 +389,31 @@ int main() {
         CHECK(!OnlyTilted(other, main, a, b));
         const float cube[16] = {0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 193.724f, 18.296f, 249.685f, 1};  // a surround picture
         CHECK(!OnlyTilted(cube, main, a, b));
+    }
+
+    // camera.lens_table_reuse (BUG-036): areas bring new camera records for ever
+    {
+        static float recs[400][4];
+        lens_table::Table keep, old;
+        unsigned now = 1;
+        bool allKept = true, allOld = true;
+        for (int area = 0; area < 20; ++area)
+            for (int picture = 0; picture < 5; ++picture, ++now)
+                for (int k = 0; k < 20; ++k) {  // 20 records a picture, all new in each area
+                    lens_table::Slot* s = keep.Find(recs[area * 20 + k], now, true);
+                    allKept &= s && (picture == 0 ? s->gameFov == 0.0f : s->gameFov == 1.0f + k);
+                    if (s) s->gameFov = 1.0f + k;
+                    allOld &= old.Find(recs[area * 20 + k], now, false) != nullptr;
+                }
+        CHECK(allKept);
+        CHECK(!allOld);  // the fault
+        CHECK(keep.count == lens_table::Table::kSize);
+        lens_table::Table busy;  // more records in one picture than places: none is taken from this picture
+        for (int k = 0; k < 64; ++k) CHECK(busy.Find(recs[k], 7, true) != nullptr);
+        CHECK(busy.Find(recs[70], 7, true) == nullptr && busy.Find(recs[70], 8, true) == nullptr);
+        CHECK(busy.Find(recs[70], 9, true) != nullptr);
+        CHECK(lens_table::GameValue(1.734f, 1.734f, 0.733f) == 0.733f && lens_table::GameValue(0.563f, 0.98f, 0.75f) == 0.563f);
+        CHECK(lens_table::GameValue(1.734f, 1.734f, 0.0f) == 1.734f);  // the game's lens not known yet
     }
 
     // render.chain_follows_eye: a point taken into an eye's view and back stays where it was

@@ -235,9 +235,30 @@ bool IsFlare(UINT prims) {
 // it came out 16/9 too wide. Drawn through a narrower viewport, its left edge kept.
 bool g_mapOn = true;
 constexpr UINT kMapTriangles = 27;
+UINT g_dpStart = 0;  // first corner of the DrawPrimitive call under way
+// Known by its corners: straight on the screen, in the lower left. (Its shader does
+// not use viewProj, so what is in there is left over from the draw before.)
+bool InMapCorner() {
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    if (FAILED(g_dev->GetStreamSource(0, &vb, &off, &stride)) || !vb) return false;
+    bool in = false;
+    void* p = nullptr;
+    if (stride >= 8 && SUCCEEDED(vb->Lock(off + g_dpStart * stride, stride * 4, &p, D3DLOCK_READONLY | D3DLOCK_NOOVERWRITE))) {
+        in = true;
+        for (int v = 0; v < 4; ++v) {
+            float c[2];
+            std::memcpy(c, static_cast<const char*>(p) + v * stride, sizeof(c));
+            in &= c[0] > -1.1f && c[0] < 0.0f && c[1] > -1.1f && c[1] < 0.0f;
+        }
+        vb->Unlock();
+    }
+    vb->Release();
+    return in;
+}
 constexpr float kMapLeft = 0.0214f;  // its left edge, part of the panel's width
 bool MapViewport(const char* kind, UINT prims, D3DVIEWPORT9& vp, D3DVIEWPORT9& old) {
-    if (!g_mapOn || prims != kMapTriangles || kind[1] != 'P' || kind[2] != 0 || !ScreenSpace()) return false;
+    if (!g_mapOn || prims != kMapTriangles || kind[1] != 'P' || kind[2] != 0 || !InMapCorner()) return false;
     float fov, game, used;
     if (!camera_hook::GameLens(fov, game) || !camera_hook::UsedLens(fov, used) || used <= 0.0f) return false;
     const float s = game / used;
@@ -273,7 +294,6 @@ void DumpDraw(const char* kind, UINT prims) {
 // developer check (lhobvr_draws with diagnostics.recon): every draw after the
 // final filter of one picture, on the flat screen too, with its first corners
 int g_flatDump = 0;
-UINT g_dpStart = 0;
 void DumpFlat(const char* kind, UINT prims) {
     float m[16], w[16], pc[4] = {};
     g_dev->GetVertexShaderConstantF(0, m, 4), g_dev->GetVertexShaderConstantF(48, w, 4), g_dev->GetPixelShaderConstantF(0, pc, 1);
