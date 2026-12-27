@@ -373,7 +373,7 @@ Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | R
 - The user's screenshots were not found: both sticks were pressed in, but the snapshot needs the left grip held as well.
 
 ### BUG-037: B button icon out of proportion (gold hook, and Bilbo with the ring on); stud collection off with the ring on
-Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 2 | Reported: user, 2026-12-26 (15:53 session)
+Status: closed (user, 2026-12-26: "Everything looks good") | Severity: 3 | Stage: 2 | Reported: user, 2026-12-26 (15:53 session)
 - User: "the B icon is out of proportion, and when Bilbo uses the ring to go into the shadow realms the B icon is out of proportion also, as well as the stud collection being off."
 - Cause 1 (the B, everywhere): the letter is drawn straight on the screen, but the round "hold" meter around it is built in the world just in front of the game's own camera, and we drew it with the headset eye's: a flat oval beside the letter. The portrait that marks a hidden character is built the same way.
 - Fix 1: hud.world_icons_shape (default on), src/render/world_icons.h: both are drawn with the game's own camera and lens (the one its hearts use).
