@@ -312,6 +312,12 @@ BUG-015, 2026-12-26 (21:04 session, 13 min, 0.9.1): user: "Sync was lost Few tim
 - Cause of the losses, still open: 2 of 4 came 0.15-0.17 s after a hiccup in the headset program (one 35 ms xrEndFrame; one 15 ms controller read). The other 2 had nothing on our side (longest xrEndFrame 14.1 ms, no long frames). The wireless link had no throttle or bad-link event within 2 s of any of the four.
 - Stays open: the blink repairs it, it does not prevent it.
 
+BUG-015 prevention, 2026-12-26 (user: "Let's expend some tokens trying to prevent it"): vr.fine_timer and vr.loss_trace (both default on, next start; host patch 0022).
+- Cause found for one kind of loss: the headset program never asked Windows for the 1 ms timer, so a 1 ms sleep inside it takes 15.4 ms (measured; 1.1 ms with the timer). SteamVR's client code sleeps like that when a lock is taken: its own log has "High lock acquisition ... yd:1" at 21:17:30.490, the same moment as the 15.1 ms controller read, and the reserve was lost right there. Long controller reads with hardly any work done were seen 4 times in all logs (9.6-15.1 ms); at most 0.2 ms is normal.
+- The 21:08:09 loss came with a 51 ms stall of the whole graphics driver (SteamVR's video encoder and the game's hand-off stuck at the same moment). The timer does not change that.
+- The 21:09:57 and 21:14:41 losses: still unexplained. The loss is noticed about 0.15 s late, so vr.loss_trace now logs the last 32 pictures at each loss: waits, own work, xrEndFrame, when the graphics card finished, skipped display moments (lhobvr_loss_trace in the host log).
+- Checked without a headset only: unit test for the trace, a small Direct3D test for the graphics card times. The new code has not run with SteamVR yet. In the next host log look for lhobvr_fine_timer (should say about 1000-2000 us).
+
 ### BUG-028: the aiming mark is at the wrong depth
 Status: verified by the user in the headset, 2026-12-23 ("all fixed") | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (21:36 session)
 - User: "remember how targeting depth was incorrect in Harry Potter, it's the same here too."

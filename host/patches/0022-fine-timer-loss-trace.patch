@@ -1,0 +1,141 @@
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -137,6 +137,14 @@
+             options.reserveTest = true;
+             continue;
+         }
++        if (argument == "--fine-timer") {  // LEGO Hobbit VR (patch 0022)
++            options.fineTimer = true;
++            continue;
++        }
++        if (argument == "--loss-trace") {  // LEGO Hobbit VR (patch 0022)
++            options.lossTrace = true;
++            continue;
++        }
+         if (argument == "--drop-old-pairs") {  // LEGO Hobbit VR (patch 0018)
+             options.dropOldPairs = true;
+             continue;
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1,5 +1,7 @@
+ #include "openxr_host.h"
+ #include "reserve_keeper.h"  // LEGO Hobbit VR (patch 0019)
++#include "loss_trace.h"      // LEGO Hobbit VR (patch 0022)
++#include "gpu_watch.h"       // LEGO Hobbit VR (patch 0022)
+ 
+ #include <algorithm>
+ #include <array>
+@@ -1019,6 +1021,33 @@
+         return LoopResult::Exit;
+     }
+ 
++    // LEGO Hobbit VR (patch 0022, BUG-015): Windows rounds a 1 ms sleep up to
++    // 15 ms unless the program asks for the fine timer. SteamVR's client code
++    // sleeps like that when it has to wait for a lock.
++    void PrepareTiming() {
++        if (options_.fineTimer) {
++            bool ok = false;
++            if (HMODULE winmm = LoadLibraryExW(L"winmm.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
++                using BeginFn = UINT(WINAPI*)(UINT);
++                const auto begin = reinterpret_cast<BeginFn>(GetProcAddress(winmm, "timeBeginPeriod"));
++                ok = begin != nullptr && begin(1) == 0;  // ends with the process
++            }
++            const auto start = SteadyClock::now();
++            for (int i = 0; i < 4; ++i) Sleep(1);
++            std::ostringstream m;
++            m << "fine timer " << (ok ? "ok" : "FAILED") << ": a 1 ms sleep takes " << MicrosecondsSince(start) / 4 << " us";
++            logger_.Write("INFO", "lhobvr_fine_timer", m.str());
++        }
++        if (options_.lossTrace) {
++            const bool ok = gpuWatch_.Start(device_.Get(), deviceContext_.Get(), &TraceClock);
++            logger_.Write("INFO", "lhobvr_loss_trace", ok ? "recording, with graphics card times" : "recording, without graphics card times");
++        }
++    }
++
++    static std::int64_t TraceClock() {
++        return std::chrono::duration_cast<std::chrono::microseconds>(SteadyClock::now().time_since_epoch()).count();
++    }
++
+     // LEGO Hobbit VR (patch 0017, BUG-015): one long pause here uses up the
+     // picture SteamVR keeps in reserve, and it does not come back by itself.
+     void ProtectFrameLoop() {
+@@ -1112,6 +1141,10 @@
+         if (now != reserve_) {
+             reserve_ = now;
+             logger_.Write("INFO", "lhobvr_reserve", now ? "SteamVR holds a reserve picture" : "reserve picture LOST");
++            if (!now && options_.lossTrace) {  // patch 0022
++                logger_.Write("INFO", "lhobvr_loss_trace",
++                              lossTrace_.Text(periodUs, [this](std::uint64_t id) { return gpuWatch_.Done(id); }));
++            }
+         }
+     }
+ 
+@@ -1120,12 +1153,21 @@
+             protected_ = true;
+             ProtectFrameLoop();
+         }
++        if (!timingPrepared_) {  // patch 0022
++            timingPrepared_ = true;
++            PrepareTiming();
++        }
+         if (ipcBridge_) ipcBridge_->SetDropOldPairs(options_.dropOldPairs);  // patch 0018
+         if (plannedPause_.seconds > 0 && blackFrames_ == 0) DoPlannedPause();  // patch 0021
+         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
+         XrFrameState frameState{XR_TYPE_FRAME_STATE};
++        lhobvr::FrameTrace trace;  // patch 0022
++        trace.id = ++traceId_;
++        trace.startUs = TraceClock();
+         CheckXr(instance_, xrWaitFrame(session_, &waitInfo, &frameState),
+                 "xrWaitFrame");
++        trace.waitUs = static_cast<std::uint32_t>(TraceClock() - trace.startUs);
++        trace.displayUs = frameState.predictedDisplayTime / 1000;
+ 
+         XrFrameBeginInfo beginInfo{XR_TYPE_FRAME_BEGIN_INFO};
+         CheckXr(instance_, xrBeginFrame(session_, &beginInfo), "xrBeginFrame");
+@@ -1644,7 +1686,9 @@
+             // GPU-Verbraucher auf diesem Rechner ist das Spiel selbst.
+             const auto flushStart = SteadyClock::now();
+             MarkFrame(3);
++            if (options_.lossTrace) gpuWatch_.Mark(trace.id);  // patch 0022
+             deviceContext_->Flush();
++            trace.submitUs = TraceClock();
+             MarkFrame(4);
+             flushMaxMicroseconds_ = (std::max)(
+                 flushMaxMicroseconds_, MicrosecondsSince(flushStart));
+@@ -1705,6 +1749,10 @@
+             ++longFrames_;
+         }
+         framePeriodUs_ = frameState.predictedDisplayPeriod > 0 ? static_cast<double>(frameState.predictedDisplayPeriod) / 1000.0 : 13889.0;
++        trace.inputUs = static_cast<std::uint32_t>(frameMarks_[0]);  // patch 0022
++        trace.busyUs = static_cast<std::uint32_t>(frameCpuMicroseconds);
++        trace.endUs = static_cast<std::uint32_t>(endFrameMicroseconds);
++        lossTrace_.Add(trace);
+         NotePauses(frameCpuMicroseconds, endFrameMicroseconds, framePeriodUs_);
+         KeepReserve();
+ 
+@@ -2543,6 +2591,11 @@
+     // patch 0017
+     bool protected_{false};
+     lhobvr::ReserveKeeper reserveKeeper_;  // patch 0019
++    // patch 0022
++    bool timingPrepared_{false};
++    std::uint64_t traceId_{0};
++    lhobvr::LossTrace lossTrace_;
++    lhobvr::GpuWatch gpuWatch_;
+     lhobvr::ReservePause plannedPause_{0, 0};
+     int blackFrames_{0};  // patch 0021
+     double framePeriodUs_{13889.0};
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -31,6 +31,11 @@
+     // with a short pause; the test loses it on purpose and tries every pause
+     bool recoverReserve{false};
+     bool reserveTest{false};
++    // LEGO Hobbit VR (patch 0022, BUG-015): 1 ms timer, so a tiny wait inside
++    // SteamVR's own code is not rounded up to 15 ms and costs a picture
++    bool fineTimer{false};
++    // LEGO Hobbit VR (patch 0022, BUG-015): log the last frames at each loss
++    bool lossTrace{false};
+ };
+ 
+ int RunOpenXrHost(const OpenXrHostOptions& options);

@@ -599,6 +599,20 @@
       "label": "Headset program runs at high priority so the game cannot hold it up (BUG-015; next start)",
       "stage": 2
     },
+    "vr.fine_timer": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Headset program asks Windows for the 1 ms timer: without it a tiny wait inside SteamVR lasts up to 15 ms and costs a picture (BUG-015; next start)",
+      "stage": 2
+    },
+    "vr.loss_trace": {
+      "type": "bool",
+      "default": true,
+      "section": "Diagnostics",
+      "label": "When sync is lost, write the timing of the last 32 pictures to the headset program's log (BUG-015; next start)",
+      "stage": 2
+    },
     "vr.recover_reserve": {
       "type": "bool",
       "default": true,

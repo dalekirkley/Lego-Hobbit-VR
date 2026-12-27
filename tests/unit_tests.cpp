@@ -28,6 +28,7 @@
 #include "core/shader_scan.h"
 #include "core/settle.h"
 #include "reserve_keeper.h"
+#include "loss_trace.h"
 
 static int g_failed = 0, g_passed = 0;
 #define CHECK(cond)                                                    \
@@ -295,6 +296,35 @@ int main() {
         CHECK(p.sThumbLX == 32767 && p.sThumbRY == 32767);
         f.buttons = FEARVR_IB_LEFT_DPAD_LEFT | FEARVR_IB_LEFT_DPAD_UP | FEARVR_IB_LEFT_DPAD_RIGHT;
         CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
+    }
+
+    // vr.loss_trace: the last 32 frames, oldest first; a late picture and a skipped display moment show
+    {
+        LossTrace t;
+        const auto done = [](uint64_t id) -> int64_t { return id == 50 ? 0 : static_cast<int64_t>(id) * 13889 + 2000; };
+        CHECK(t.Text(13889, done).empty());
+        for (uint64_t id = 1; id <= 50; ++id) {
+            FrameTrace f;
+            f.id = id;
+            f.startUs = static_cast<int64_t>(id) * 13889;
+            f.submitUs = f.startUs + 500;
+            f.displayUs = static_cast<int64_t>(id + (id >= 45 ? 1 : 0)) * 13889;
+            f.inputUs = f.busyUs = id == 44 ? 15100 : 100;
+            f.endUs = 13500;
+            t.Add(f);
+        }
+        const std::string s = t.Text(13889, done);
+        const auto count = [&s](const char* what) {
+            int n = 0;
+            for (size_t p = s.find(what); p != std::string::npos; p = s.find(what, p + 1)) ++n;
+            return n;
+        };
+        CHECK(count(" |") == 33);
+        CHECK(count("| -431 ") == 1);                                // 31 frames back
+        CHECK(count(" -83 0.0/15.1/15.1/13.5/1.5 |") == 1);          // the late one
+        CHECK(count(" -69 0.0/0.1/0.1/13.5/1.5 d2.0 |") == 1);       // the skip after it
+        CHECK(count(" d") == 1);
+        CHECK(count(" 0 0.0/0.1/0.1/13.5/? |") == 1);                // not finished yet
     }
 
     // vr.recover_reserve: a pretend SteamVR where a stop of `works` seconds or more refills the reserve
