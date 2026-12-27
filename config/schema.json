@@ -613,6 +613,13 @@
       "label": "When sync is lost, write the timing of the last 32 pictures to the headset program's log (BUG-015; next start)",
       "stage": 2
     },
+    "vr.side_events": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "Ask SteamVR for news on a thread of its own, so a slow answer does not hold a picture up (BUG-015; next start)",
+      "stage": 2
+    },
     "vr.recover_reserve": {
       "type": "bool",
       "default": true,

@@ -29,6 +29,11 @@
 #include "core/settle.h"
 #include "reserve_keeper.h"
 #include "loss_trace.h"
+#include <algorithm>
+#include <thread>
+#include <chrono>
+#include <atomic>
+#include "side_poll.h"
 
 static int g_failed = 0, g_passed = 0;
 #define CHECK(cond)                                                    \
@@ -325,6 +330,38 @@ int main() {
         CHECK(count(" -69 0.0/0.1/0.1/13.5/1.5 d2.0 |") == 1);       // the skip after it
         CHECK(count(" d") == 1);
         CHECK(count(" 0 0.0/0.1/0.1/13.5/? |") == 1);                // not finished yet
+    }
+
+    // vr.side_events: every event arrives once and in order, an error ends it, and a slow answer does not hold the asker up
+    {
+        using Poll = lhobvr::SidePoll<int>;
+        std::atomic<int> asked{0}, slow{0};
+        Poll p;
+        int e = 0;
+        CHECK(!p.Next(e));
+        p.Start(
+            [&](int& out) {
+                const int n = ++asked;
+                if (n == 3) std::this_thread::sleep_for(std::chrono::milliseconds(60));  // SteamVR stuck for a while
+                out = n;
+                return n == 6 ? Poll::Answer::Stop : n == 2 ? Poll::Answer::Nothing : Poll::Answer::News;
+            },
+            [&](int64_t us) { if (us >= 50000) ++slow; }, 30000, std::chrono::milliseconds(1));
+        CHECK(p.Running());
+        std::vector<int> got;
+        int64_t worstUs = 0;
+        for (int i = 0; i < 400 && (got.empty() || got.back() != 6); ++i) {
+            const auto from = std::chrono::steady_clock::now();
+            while (p.Next(e)) got.push_back(e);
+            worstUs = (std::max)(worstUs, static_cast<int64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - from).count()));
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        CHECK((got == std::vector<int>{1, 3, 4, 5, 6}));
+        CHECK(slow == 1);
+        CHECK(worstUs < 40000);  // never waited for the 60 ms answer
+        p.Stop();
+        CHECK(asked == 6);
+        CHECK(!p.Next(e));
     }
 
     // vr.recover_reserve: a pretend SteamVR where a stop of `works` seconds or more refills the reserve

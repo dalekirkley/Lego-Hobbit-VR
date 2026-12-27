@@ -276,8 +276,9 @@ bool LaunchHost() {
     // vr.pair_wait_ms (BUG-015): the headset program waits this long for a pair
     // that is a moment late, instead of showing the previous pair again
     const int pairWaitUs = static_cast<int>(live_config::Get()->GetFloat("vr.pair_wait_ms") * 1000.0 + 0.5);
-    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
+    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f%ls%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
              exe.c_str(), static_cast<unsigned long long>(g_session), ss, late ? L" --request-after-submit" : L"",
+             live_config::Get()->GetBool("vr.side_events") ? L" --side-events" : L"",
              live_config::Get()->GetBool("vr.protect_host") ? L" --protect-frame-loop" : L"",
              live_config::Get()->GetBool("vr.drop_old_pairs") ? L" --drop-old-pairs" : L"",
              live_config::Get()->GetBool("vr.recover_reserve") ? L" --recover-reserve" : L"",

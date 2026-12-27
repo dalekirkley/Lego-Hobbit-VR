@@ -1,0 +1,156 @@
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -145,6 +145,10 @@
+             options.lossTrace = true;
+             continue;
+         }
++        if (argument == "--side-events") {  // LEGO Hobbit VR (patch 0023)
++            options.sideEvents = true;
++            continue;
++        }
+         if (argument == "--drop-old-pairs") {  // LEGO Hobbit VR (patch 0018)
+             options.dropOldPairs = true;
+             continue;
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -2,6 +2,7 @@
+ #include "reserve_keeper.h"  // LEGO Hobbit VR (patch 0019)
+ #include "loss_trace.h"      // LEGO Hobbit VR (patch 0022)
+ #include "gpu_watch.h"       // LEGO Hobbit VR (patch 0022)
++#include "side_poll.h"       // LEGO Hobbit VR (patch 0023)
+ 
+ #include <algorithm>
+ #include <array>
+@@ -393,6 +394,7 @@
+     }
+ 
+     ~Host() {
++        sidePoll_.Stop();  // patch 0023: before anything it asks about goes away
+         DestroySessionResources();
+         xrInput_.reset();
+         ipcBridge_.reset();
+@@ -910,10 +912,54 @@
+         }
+     }
+ 
++    // LEGO Hobbit VR (patch 0023, vr.side_events): the next event, from the side
++    // thread's queue when it runs, else straight from SteamVR.
++    struct PolledEvent {
++        XrResult result = XR_EVENT_UNAVAILABLE;
++        XrEventDataBuffer data{XR_TYPE_EVENT_DATA_BUFFER};
++    };
++
++    XrResult NextEvent(XrEventDataBuffer* event) {
++        if (!options_.sideEvents) return xrPollEvent(instance_, event);
++        if (!sidePoll_.Running()) {
++            using Poll = lhobvr::SidePoll<PolledEvent>;
++            sidePoll_.Start(
++                [this](PolledEvent& e) {
++                    e.result = xrPollEvent(instance_, &e.data);
++                    if (e.result == XR_EVENT_UNAVAILABLE) return Poll::Answer::Nothing;
++                    return XR_FAILED(e.result) ? Poll::Answer::Stop : Poll::Answer::News;
++                },
++                [this](std::int64_t us) {
++                    if (slowPolls_.fetch_add(1) < 100)
++                        logger_.Write("INFO", "lhobvr_slow_events", "SteamVR took " + std::to_string(us) + " us to answer (side thread)");
++                },
++                3000, std::chrono::milliseconds(5));
++            logger_.Write("INFO", "lhobvr_side_events", "asking SteamVR for events on a thread of its own");
++        }
++        PolledEvent next;
++        if (!sidePoll_.Next(next)) return XR_EVENT_UNAVAILABLE;
++        *event = next.data;
++        return next.result;
++    }
++
++    // LEGO Hobbit VR (patch 0023): what happened between two pictures, when it
++    // took long (BUG-015: two of three losses came with a 13-17 ms gap there).
++    void NoteGap() {
++        if (!options_.lossTrace || gapFromUs_ == 0) return;
++        const std::int64_t gap = TraceClock() - gapFromUs_;
++        gapFromUs_ = 0;
++        if (gap <= 3000 || slowGaps_ >= 100) return;
++        ++slowGaps_;
++        std::ostringstream m;
++        m << "gap between pictures " << gap << " us: own notes " << gapNotesUs_ << ", game link " << gapTickUs_
++          << ", SteamVR events " << gapEventsUs_;
++        logger_.Write("INFO", "lhobvr_slow_gap", m.str());
++    }
++
+     LoopResult PollEvents(bool& exitLoop) {
+         XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
+         for (;;) {
+-            const XrResult pollResult = xrPollEvent(instance_, &event);
++            const XrResult pollResult = NextEvent(&event);  // patch 0023
+             if (pollResult == XR_EVENT_UNAVAILABLE) {
+                 break;
+             }
+@@ -1158,6 +1204,7 @@
+             PrepareTiming();
+         }
+         if (ipcBridge_) ipcBridge_->SetDropOldPairs(options_.dropOldPairs);  // patch 0018
++        NoteGap();  // patch 0023
+         if (plannedPause_.seconds > 0 && blackFrames_ == 0) DoPlannedPause();  // patch 0021
+         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
+         XrFrameState frameState{XR_TYPE_FRAME_STATE};
+@@ -1753,6 +1800,7 @@
+         trace.busyUs = static_cast<std::uint32_t>(frameCpuMicroseconds);
+         trace.endUs = static_cast<std::uint32_t>(endFrameMicroseconds);
+         lossTrace_.Add(trace);
++        gapFromUs_ = TraceClock();  // patch 0023
+         NotePauses(frameCpuMicroseconds, endFrameMicroseconds, framePeriodUs_);
+         KeepReserve();
+ 
+@@ -1761,6 +1809,7 @@
+                           "submitted=" + std::to_string(submittedFrames_));
+             LogPerformanceWindow();
+         }
++        gapNotesUs_ = TraceClock() - gapFromUs_;  // patch 0023
+         return options_.maxFrames != 0 &&
+                submittedFrames_ >= options_.maxFrames;
+     }
+@@ -2452,9 +2501,11 @@
+         bool exitLoop = false;
+         auto exitDeadline = std::chrono::steady_clock::time_point::max();
+         while (!exitLoop && !g_stopRequested.load()) {
++            const std::int64_t tickFrom = TraceClock();  // patch 0023
+             if (ipcBridge_) {
+                 ipcBridge_->Tick();
+             }
++            gapTickUs_ = TraceClock() - tickFrom;
+             if (options_.exitOnGameDisconnect && !exitRequested_ &&
+                 ipcBridge_ &&
+                 ipcBridge_->GameWasConnected() &&
+@@ -2473,7 +2524,9 @@
+                     return LoopResult::Exit;
+                 }
+             }
++            const std::int64_t eventsFrom = TraceClock();  // patch 0023
+             const LoopResult eventResult = PollEvents(exitLoop);
++            gapEventsUs_ = TraceClock() - eventsFrom;
+             if (exitLoop) {
+                 return eventResult;
+             }
+@@ -2596,6 +2649,10 @@
+     std::uint64_t traceId_{0};
+     lhobvr::LossTrace lossTrace_;
+     lhobvr::GpuWatch gpuWatch_;
++    lhobvr::SidePoll<PolledEvent> sidePoll_;  // patch 0023 (vr.side_events)
++    std::atomic<int> slowPolls_{0};
++    std::int64_t gapFromUs_ = 0, gapNotesUs_ = 0, gapTickUs_ = 0, gapEventsUs_ = 0;
++    int slowGaps_ = 0;
+     lhobvr::ReservePause plannedPause_{0, 0};
+     int blackFrames_{0};  // patch 0021
+     double framePeriodUs_{13889.0};
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -36,6 +36,9 @@
+     bool fineTimer{false};
+     // LEGO Hobbit VR (patch 0022, BUG-015): log the last frames at each loss
+     bool lossTrace{false};
++    // LEGO Hobbit VR (patch 0023, BUG-015): ask SteamVR for events on a thread
++    // of its own, so a slow answer does not hold a picture up
++    bool sideEvents{false};
+ };
+ 
+ int RunOpenXrHost(const OpenXrHostOptions& options);

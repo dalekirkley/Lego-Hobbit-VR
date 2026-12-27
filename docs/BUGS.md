@@ -318,6 +318,17 @@ BUG-015 prevention, 2026-12-26 (user: "Let's expend some tokens trying to preven
 - The 21:09:57 and 21:14:41 losses: still unexplained. The loss is noticed about 0.15 s late, so vr.loss_trace now logs the last 32 pictures at each loss: waits, own work, xrEndFrame, when the graphics card finished, skipped display moments (lhobvr_loss_trace in the host log).
 - Checked without a headset only: unit test for the trace, a small Direct3D test for the graphics card times. The new code has not run with SteamVR yet. In the next host log look for lhobvr_fine_timer (should say about 1000-2000 us).
 
+BUG-015, 2026-12-27 (10:29 session, 8 min, first with vr.fine_timer and vr.loss_trace): user: "I saw a couple of black blinks. There was some occasional stutter but it looked like it was related to streaming."; "I checked fpsvr at the same time as the stutters."
+- The timer works (a 1 ms sleep takes 1561 us) and no long controller read was seen. Still 3 losses (10:31:28, 10:32:31, 10:36:22), each won back by one blink of 1.0 s, 2.2 s after the loss. The stutter is put down to the wireless link (user's fpsVR reading); not a mod bug.
+- The recorder caught all three:
+  - 10:31:28: one picture took the graphics card 34.8 ms (normally 0.9) and xrEndFrame 25.8 ms; the game's own hand-off took 35.0 ms at the same moment. A stall of the graphics card or its driver, like 21:08:09 the day before.
+  - 10:32:31: about 17 ms between two pictures, outside everything timed (wait, input, own work, xrEndFrame).
+  - 10:36:22: xrEndFrame 24.1 ms, then a 13 ms gap of the same kind. SteamVR's server log has "CustomHeadsetOpenVR: RunFrame new max: 13.035 ms" at 10:36:22.746, the end of that gap.
+- What runs in that gap: a few notes, the game link's tick, and xrPollEvent. Hypothesis, not proven: xrPollEvent waits because SteamVR's server is stuck for a moment.
+- vr.side_events (default on, next start; host patch 0023, host/side_poll.h): xrPollEvent runs on a thread of its own, the picture loop only empties a queue. New log lines: lhobvr_slow_gap (what a gap over 3 ms was spent on) and lhobvr_slow_events (a slow answer on the side thread). If losses go on with slow answers but no slow gaps, the hypothesis held for the gap but the loss has another cause.
+- CustomHeadsetOpenVR 1.3.0 is a third-party SteamVR add-on on this PC. It may be the cause of the stuck moment or just the one that measured it. Next test if the losses go on: one session with that add-on off in SteamVR (user's decision).
+- Checked without a headset only: unit tests, Stage 0 suite, the host accepts --side-events. Not yet run with SteamVR.
+
 ### BUG-028: the aiming mark is at the wrong depth
 Status: verified by the user in the headset, 2026-12-23 ("all fixed") | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (21:36 session)
 - User: "remember how targeting depth was incorrect in Harry Potter, it's the same here too."
