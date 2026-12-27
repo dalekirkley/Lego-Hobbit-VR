@@ -307,6 +307,11 @@ Status: verified by the user in the headset, 2026-12-23 ("all fixed"), second fi
 
 BUG-015, 2026-12-22 (21:36 session): user: "no judder occurred during the play session." Stays open until more long sessions agree.
 
+BUG-015, 2026-12-26 (21:04 session, 13 min, 0.9.1): user: "Sync was lost Few times, but the black screen fresh seemed to fix it each time."
+- Log: reserve lost 4 times (21:08:09, 21:09:57, 21:14:41, 21:17:30), won back 4 of 4 by one black blink of 1.0 s, about 2.2 s after each loss. So the user's judder does go with the lost reserve, and vr.recover_reserve is seen working in the headset.
+- Cause of the losses, still open: 2 of 4 came 0.15-0.17 s after a hiccup in the headset program (one 35 ms xrEndFrame; one 15 ms controller read). The other 2 had nothing on our side (longest xrEndFrame 14.1 ms, no long frames). The wireless link had no throttle or bad-link event within 2 s of any of the four.
+- Stays open: the blink repairs it, it does not prevent it.
+
 ### BUG-028: the aiming mark is at the wrong depth
 Status: verified by the user in the headset, 2026-12-23 ("all fixed") | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (21:36 session)
 - User: "remember how targeting depth was incorrect in Harry Potter, it's the same here too."
@@ -364,7 +369,7 @@ Status: closed (user, headset, 2026-12-26: "The chain and hook is now right") | 
 - Not checked: other ropes and chains, other levels, the headset itself.
 
 ### BUG-036: character wheel and character screen squashed and spread out
-Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | Reported: user, 2026-12-26 (12:14 session)
+Status: closed (user, 2026-12-26, 21:04 session: "Wheel looks good, I played a little while.") | Severity: 2 | Stage: 2 | Reported: user, 2026-12-26 (12:14 session)
 - User: "bringing up the character select wheel was out of proportion, and then when going into the deeper character select it's all off too."
 - Repro: Erebor > a mission in Free Play > Quit to Middle-earth > another mission in Free Play > hold Y, and Extra Characters. Tiny flat icons, far apart, off the sides of the panel.
 - Cause: the mod's list of camera records (the game's lens and ours for each) had 32 places and never gave one back. Each area brings new records, so after a few areas it was full: the scene's new camera got no headset lens, and the wheel's camera was not recognised as holding the headset's. The user's log shows it: in the second visit the mod still used the area before's lens (0.700/0.394 instead of 0.682/0.384).
