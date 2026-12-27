@@ -20,6 +20,7 @@
 #include "render/camera_hook.h"
 #include "render/cinema_bars.h"
 #include "render/ex_pools.h"
+#include "render/world_icons.h"
 #include "render/player_marker.h"
 #include "render/reflections.h"
 #include "render/target_ring.h"
@@ -27,6 +28,8 @@
 #include <windows.h>
 #include <d3d9.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -122,7 +125,11 @@ bool g_survey = false;                    // recording the survey this frame (on
 // The Hobbit (D-016): its HUD is everything drawn into the finished picture
 // after the final filter pass (shader g_MainFilterVS), before the one copy
 // onto the screen - 2D sprites and 3D icons alike.
-IDirect3DVertexShader9* g_filterVS[16] = {};
+// hud.ring_world_panel (BUG-037): the list had 16 places, all taken while loading, and the
+// shadow world (Bilbo wearing the ring) uses a later one: its HUD stayed in the eyes' pictures.
+constexpr int kFilters = 128, kOldFilters = 16;
+bool g_allFilters = true;
+IDirect3DVertexShader9* g_filterVS[kFilters] = {};
 int g_filterCount = 0;
 bool g_afterFilter = false;              // the final filter has run this frame
 IDirect3DSurface9* g_hudRT = nullptr;    // ...into this picture (the HUD goes on top of it)
@@ -195,7 +202,7 @@ Hud Classify() {
         g_tail[g_tailN] = g_curVS, g_tailRT[g_tailN] = g_gameRT0, ++g_tailN;
     }
     if (!g_on || !g_curVS || !g_back) return Hud::NotHud;
-    for (int i = 0; i < g_filterCount; ++i)
+    for (int i = 0, n = g_allFilters ? g_filterCount : std::min(g_filterCount, kOldFilters); i < n; ++i)
         if (g_filterVS[i] == g_curVS) {
             g_afterFilter = true, g_hudRT = g_gameRT0;  // the last filter pass names the finished picture
             return Hud::NotHud;
@@ -235,6 +242,7 @@ bool IsFlare(UINT prims) {
 // it came out 16/9 too wide. Drawn through a narrower viewport, its left edge kept.
 bool g_mapOn = true;
 constexpr UINT kMapTriangles = 27;
+int g_dpType = 0;
 UINT g_dpStart = 0;  // first corner of the DrawPrimitive call under way
 // Known by its corners: straight on the screen, in the lower left. (Its shader does
 // not use viewProj, so what is in there is left over from the draw before.)
@@ -267,6 +275,41 @@ bool MapViewport(const char* kind, UINT prims, D3DVIEWPORT9& vp, D3DVIEWPORT9& o
     vp.Width = static_cast<DWORD>(old.Width * s + 0.5f);
     vp.X = old.X + static_cast<DWORD>(old.Width * kMapLeft * (1.0f - s) + 0.5f);
     return true;
+}
+
+// hud.world_icons_shape (BUG-037): the game builds the "hold B" meter and the portrait of
+// a hidden character in front of its own camera, but they were drawn with the headset
+// eye's: squashed, and out of place (the meter beside its letter).
+bool g_worldIcons = true;
+bool WorldIconMatrix(const char* kind, UINT prims, float out[16]) {
+    if (!g_worldIcons || prims > 100) return false;
+    float c[16], w[16], cam[16];
+    if (FAILED(g_dev->GetVertexShaderConstantF(0, c, 4)) || FAILED(g_dev->GetVertexShaderConstantF(48, w, 4))) return false;
+    world_icons::Lens game{}, used{};
+    if (!camera_hook::IconCameraWorld(cam) || !camera_hook::GameLens(game.fov, game.hw) || !camera_hook::UsedLens(used.fov, used.hw)) return false;
+    if (std::fabs(std::hypot(c[1], c[5], c[9]) * used.TanY() - 1) > 0.02f || ScreenSpace()) return false;  // not drawn with the headset's lens
+    bool plain = true;  // built straight in the world
+    for (int i = 0; i < 16; ++i) plain &= w[i] == (i % 5 == 0 ? 1.0f : 0.0f);
+    if (!plain) {
+        if (prims != 2 || !world_icons::IsIcon(w, cam)) return false;
+        world_icons::GameView(cam, game, out);
+        return true;
+    }
+    if (prims < 10 || g_dpType != D3DPT_TRIANGLESTRIP || kind[1] != 'P' || kind[2] != 0) return false;
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    if (FAILED(g_dev->GetStreamSource(0, &vb, &off, &stride)) || !vb) return false;
+    static float s_p[128][3];
+    const int n = static_cast<int>(prims) + 2;
+    bool ok = false;
+    void* p = nullptr;
+    if (stride >= 12 && SUCCEEDED(vb->Lock(off + g_dpStart * stride, stride * n, &p, D3DLOCK_READONLY | D3DLOCK_NOOVERWRITE))) {
+        for (int v = 0; v < n; ++v) std::memcpy(s_p[v], static_cast<const char*>(p) + v * stride, 12);
+        vb->Unlock();
+        ok = world_icons::MeterMatrix(s_p, n, cam, game, used, out);
+    }
+    vb->Release();
+    return ok;
 }
 
 int g_dumpDraws = 0;  // 1 = the next left-eye picture
@@ -305,8 +348,9 @@ void DumpFlat(const char* kind, UINT prims) {
     UINT off = 0, stride = 0;
     if (SUCCEEDED(g_dev->GetStreamSource(0, &vb, &off, &stride)) && vb) {
         void* p = nullptr;
-        if (stride && SUCCEEDED(vb->Lock(off + g_dpStart * stride, stride * 4, &p, D3DLOCK_READONLY | D3DLOCK_NOOVERWRITE))) {
-            for (int v = 0; v < 4; ++v) {
+        const UINT n = g_afterFilter && strcmp(kind, "DP") == 0 ? (g_dpType == D3DPT_TRIANGLELIST ? prims * 3 : prims + 2) : 4;  // DP: all corners
+        if (stride && SUCCEEDED(vb->Lock(off + g_dpStart * stride, stride * n, &p, D3DLOCK_READONLY | D3DLOCK_NOOVERWRITE))) {
+            for (UINT v = 0; v < n && t.size() < 7000; ++v) {
                 const float* f = reinterpret_cast<const float*>(static_cast<const char*>(p) + v * stride);
                 snprintf(b, sizeof(b), "(%.3f %.3f %.3f %08lx) ", f[0], f[1], f[2], stride >= 16 ? reinterpret_cast<const DWORD*>(f)[3] : 0);
                 t += b;
@@ -315,9 +359,21 @@ void DumpFlat(const char* kind, UINT prims) {
         }
         vb->Release();
     }
-    LOG_I("flat_draw: %s %u rt %03X%s vs%d eye %d blend %lu %lu/%lu vp [%.4g %.4g | %.4g %.4g | %.4g %.4g] world [%.4g %.4g | %.4g %.4g | %.4g %.4g %.4g] ps0 %.3g %.3g %.3g %.3g stride %u %s",
+    LOG_I("flat_draw: %s %u rt %03X%s vs%d eye %d blend %lu %lu/%lu vp [%.4g %.4g | %.4g %.4g | %.4g %.4g] world [%.4g %.4g | %.4g %.4g | %.4g %.4g %.4g] ps0 %.3g %.3g %.3g %.3g stride %u type %d",
           kind, prims, static_cast<unsigned>(reinterpret_cast<uintptr_t>(g_gameRT0) & 0xFFF), g_afterFilter ? " after" : "", g_vsIds.count(g_curVS) ? g_vsIds[g_curVS] : 0, tabletop::FrameEye(), ab, sb, db, m[0], m[5], m[10], m[15], m[12], m[13], w[0], w[1],
-          w[4], w[5], w[12], w[13], w[14], pc[0], pc[1], pc[2], pc[3], stride, t.c_str());
+          w[4], w[5], w[12], w[13], w[14], pc[0], pc[1], pc[2], pc[3], stride, g_dpType);
+    for (size_t i = 0; i < t.size(); i += 850) LOG_I("flat_vtx: %s", t.substr(i, 850).c_str());
+    if (!g_afterFilter || g_flatDump != 2) return;
+    static float c[256][4];
+    g_dev->GetVertexShaderConstantF(0, &c[0][0], 256);
+    t.clear();
+    for (int i = 0; i < 32; ++i) {
+        if (c[i][0] == 0 && c[i][1] == 0 && c[i][2] == 0 && c[i][3] == 0) continue;
+        snprintf(b, sizeof(b), "c%d(%.4g %.4g %.4g %.4g) ", i, c[i][0], c[i][1], c[i][2], c[i][3]);
+        if (t.size() < 3400) t += b;
+    }
+    for (size_t i = 0; i < t.size(); i += 850) LOG_I("flat_const: %s", t.substr(i, 850).c_str());
+    ex_pools::LogCallers("flat_from", reinterpret_cast<const void* const*>(_AddressOfReturnAddress()));
 }
 
 // cutscene.bars_detect (BUG-033): is this draw one of the game's cinema bars?
@@ -349,7 +405,6 @@ bool IsPlain(const float w[16]) {  // no placement of its own
         if (fabsf(w[i] - one[i]) > 1e-4f) return false;
     return true;
 }
-int g_dpType = 0;
 int g_hideTriangles = 0;  // dev.hide_triangles: leave out the draws with this many triangles (0 = none)
 // developer check (lhobvr_alldraws with diagnostics.recon, BUG-035): every draw of
 // one picture with where it is placed, and the cameras it is drawn with
@@ -414,7 +469,7 @@ HRESULT Route(const char* kind, UINT prims, F draw) {
     const Hud route = Classify();
     if (g_allDump == 2) DumpAll(kind, prims);
     if (g_hideTriangles && prims == static_cast<UINT>(g_hideTriangles)) return D3D_OK;
-    if (g_flatDump == 2 && prims <= 12) DumpFlat(kind, prims);
+    if (g_flatDump == 2 && (prims <= 12 || g_afterFilter)) DumpFlat(kind, prims);
     if (IsCinemaBar(kind, prims)) {
         const bool in3D = tabletop::FrameEye() >= 0;
         ++(in3D ? g_bars3D : g_barsFlat);
@@ -479,6 +534,15 @@ HRESULT Route(const char* kind, UINT prims, F draw) {
                 g_setVP(g_dev, &old);
                 static bool said = false;
                 if (!said) said = true, LOG_I("hud_panel: minimap found - drawn in its own shape (hud.minimap_shape)");
+                return hr;
+            }
+            if (float m[16], old[16]; WorldIconMatrix(kind, prims, m)) {
+                g_dev->GetVertexShaderConstantF(0, old, 4);
+                g_dev->SetVertexShaderConstantF(0, m, 4);
+                const HRESULT hr = draw();
+                g_dev->SetVertexShaderConstantF(0, old, 4);
+                static bool said = false;
+                if (!said) said = true, LOG_I("hud_panel: an icon built in the world found - drawn with the game's own camera (hud.world_icons_shape)");
                 return hr;
             }
             return draw();
@@ -647,7 +711,7 @@ void LogFlatShader(const DWORD* code, IDirect3DVertexShader9* vs) {
     }
     char head[32];
     snprintf(head, sizeof(head), "(%zu words) ", n);
-    if (names.find("g_MainFilterVS") != std::string::npos && g_filterCount < 16) {
+    if (names.find("g_MainFilterVS") != std::string::npos && g_filterCount < kFilters) {
         g_filterVS[g_filterCount++] = vs;
         LOG_I("hud_panel: the game's final filter shader found (%d) - the HUD is drawn after it", g_filterCount);
     }
@@ -771,6 +835,8 @@ void OnPresent() {
     g_rightScratch = live_config::Get()->GetBool("hud.panel_right_eye_draw");
     g_barsOn = live_config::Get()->GetBool("cutscene.bars_detect");
     g_mapOn = live_config::Get()->GetBool("hud.minimap_shape");
+    g_allFilters = live_config::Get()->GetBool("hud.ring_world_panel");
+    g_worldIcons = live_config::Get()->GetBool("hud.world_icons_shape");
     g_flareOn = live_config::Get()->GetBool("hud.flare_in_world");
     const auto cfg = live_config::Get();
     g_show = cfg->GetBool("hud.panel_show");

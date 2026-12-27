@@ -168,7 +168,9 @@ std::atomic<bool> g_dialSteady{true};
 unsigned g_iconSeen[3] = {};
 
 // sp: the hook's return address on the stack. The askers sit within the first frames above it.
-bool IconCamera(const uintptr_t* sp) {
+float g_iconWorld[16];     // the hearts' camera as the game made it (under g_mainLock)...
+unsigned g_iconFrame = 0;  // ...and the picture it was made for
+bool IconCamera(const uintptr_t* sp, const float* world) {
     int which = -1, at = 0;
     __try {
         for (int i = 1; i < 400 && which < 0; ++i)
@@ -178,6 +180,12 @@ bool IconCamera(const uintptr_t* sp) {
         return false;
     }
     if (which < 0) return false;
+    if (which == 2) {
+        AcquireSRWLockExclusive(&g_mainLock);
+        memcpy(g_iconWorld, world, sizeof(g_iconWorld));
+        g_iconFrame = g_presentNo.load();
+        ReleaseSRWLockExclusive(&g_mainLock);
+    }
     if (g_iconSeen[which]++ == 0)
         LOG_I("camera_hook: HUD icon camera found (%s, stack +%d) - it keeps the game's view and lens (hud.dial_steady)", kIconNames[which], at);
     return true;
@@ -268,7 +276,7 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     // are left alone.
     if (!hud) {
         float fov = 0.0f, hw = 0.0f;
-        if (!isMain && g_dialSteady.load() && IconCamera(reinterpret_cast<const uintptr_t*>(_AddressOfReturnAddress()))) {
+        if (!isMain && g_dialSteady.load() && IconCamera(reinterpret_cast<const uintptr_t*>(_AddressOfReturnAddress()), world)) {
             GameLensBack(const_cast<float*>(cameraWorld));
             g_real(outView, world);
             return;
@@ -490,6 +498,14 @@ bool MainCameraWorld(float out[16]) {
     AcquireSRWLockShared(&g_mainLock);
     const bool ok = g_haveMainLast;
     if (ok) memcpy(out, g_mainLast, sizeof(g_mainLast));
+    ReleaseSRWLockShared(&g_mainLock);
+    return ok;
+}
+
+bool IconCameraWorld(float out[16]) {
+    AcquireSRWLockShared(&g_mainLock);
+    const bool ok = g_iconFrame != 0 && g_presentNo.load() - g_iconFrame < 4;
+    if (ok) memcpy(out, g_iconWorld, sizeof(g_iconWorld));
     ReleaseSRWLockShared(&g_mainLock);
     return ok;
 }

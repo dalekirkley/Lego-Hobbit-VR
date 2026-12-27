@@ -1161,6 +1161,20 @@
       "label": "The minimap keeps its round shape on the HUD panel (BUG-031)",
       "stage": 10
     },
+    "hud.ring_world_panel": {
+      "type": "bool",
+      "default": true,
+      "section": "HUD",
+      "label": "The HUD stays on its panel while Bilbo wears the ring (BUG-037)",
+      "stage": 2
+    },
+    "hud.world_icons_shape": {
+      "type": "bool",
+      "default": true,
+      "section": "HUD",
+      "label": "The 'hold B' meter and the hidden character's portrait keep their shape and place (BUG-037)",
+      "stage": 2
+    },
     "camera.lens_table_reuse": {
       "type": "bool",
       "default": true,

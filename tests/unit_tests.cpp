@@ -18,6 +18,7 @@
 #include "core/project.h"
 #include "core/table_math.h"
 #include "render/lens_table.h"
+#include "render/world_icons.h"
 #include "render/view_math.h"
 #include "render/camera_hook.h"
 #include "schema_gen.h"
@@ -414,6 +415,42 @@ int main() {
         CHECK(busy.Find(recs[70], 9, true) != nullptr);
         CHECK(lens_table::GameValue(1.734f, 1.734f, 0.733f) == 0.733f && lens_table::GameValue(0.563f, 0.98f, 0.75f) == 0.563f);
         CHECK(lens_table::GameValue(1.734f, 1.734f, 0.0f) == 1.734f);  // the game's lens not known yet
+    }
+
+    // hud.world_icons_shape (BUG-037): the ring lands where and as big as outside VR
+    {
+        const float yaw = 0.7f, cam[16] = {std::cos(yaw), 0, -std::sin(yaw), 0, 0, 1, 0, 0, std::sin(yaw), 0, std::cos(yaw), 0, 194.1f, 18.2f, 248.9f, 1};
+        const world_icons::Lens game{0.75f, 0.5625f}, used{1.734f, 0.98f};
+        auto ring = [&](float dist, const world_icons::Lens& lens, float x, float y, float part, float (*p)[3]) {
+            const float cx = x * dist * lens.TanX(), cy = y * dist * lens.TanY();
+            for (int i = 0; i < 52; ++i) {
+                const float a = part * 6.2831853f * (i / 2) / 25, r = i & 1 ? 0.022f : 0.0271f;
+                const float v[3] = {cx + r * std::sin(a), cy + r * std::cos(a), dist};
+                for (int k = 0; k < 3; ++k) p[i][k] = cam[12 + k] + v[0] * cam[k] + v[1] * cam[4 + k] + v[2] * cam[8 + k];
+            }
+        };
+        float p[52][3], m[16];
+        for (const auto& at : {std::pair<float, float>{0.0f, 0.0269f}, {0.4f, -0.3f}})
+            for (float part : {1.0f, 0.4f}) {
+                ring(0.75f / 1.734f, used, at.first, at.second, part, p);
+                CHECK(world_icons::MeterMatrix(p, 52, cam, game, used, m));
+                // its first corner is the top of the ring
+                const float x = p[0][0] * m[0] + p[0][1] * m[4] + p[0][2] * m[8] + m[12], y = p[0][0] * m[1] + p[0][1] * m[5] + p[0][2] * m[9] + m[13];
+                CHECK(std::fabs(x - at.first) < 0.003f && std::fabs(y - at.second - 0.0271f / game.TanY()) < 0.004f);
+                CHECK(std::fabs(m[0] / std::cos(yaw) * game.TanX() - m[5] * game.TanY()) < 0.01f && m[15] == 1.0f);  // round on a 16:9 picture
+            }
+        ring(1.0f, game, 0, 0, 1, p);
+        // the portrait: up, right and as big as outside VR
+        float at[4], w[16] = {};
+        for (int k = 0; k < 3; ++k) w[k] = 0.126f * cam[k], w[4 + k] = 0.126f * cam[4 + k], w[8 + k] = 0.126f * cam[8 + k], w[12 + k] = cam[12 + k] + 0.2f * cam[k] - 0.1f * cam[4 + k] + cam[8 + k];
+        CHECK(world_icons::IsIcon(w, cam));
+        world_icons::GameView(cam, game, m);
+        for (int k = 0; k < 4; ++k) at[k] = w[12] * m[k] + w[13] * m[4 + k] + w[14] * m[8 + k] + m[12 + k];
+        CHECK(std::fabs(at[0] / at[3] - 0.2f / game.TanX()) < 0.001f && std::fabs(at[1] / at[3] + 0.1f / game.TanY()) < 0.001f && std::fabs(at[2] / at[3] - 0.5f) < 0.001f);
+        w[12] += 3;  // something in the scene
+        CHECK(!world_icons::IsIcon(w, cam));
+        p[20][1] += 0.01f;  // not a ring
+        CHECK(!world_icons::MeterMatrix(p, 52, cam, game, used, m));
     }
 
     // render.chain_follows_eye: a point taken into an eye's view and back stays where it was

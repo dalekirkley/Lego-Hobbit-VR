@@ -355,7 +355,7 @@ Status: closed; the user switched the setting back on, 2026-12-23: "that fixed i
 - If the curved second screen (BUG-010) returns, switch it off again and close the menu from the mod instead.
 
 ### BUG-035: the chain of a gold pull hook is in the wrong place, and at the wrong depth
-Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 2 | Reported: user, 2026-12-23
+Status: closed (user, headset, 2026-12-26: "The chain and hook is now right") | Severity: 3 | Stage: 2 | Reported: user, 2026-12-23
 - User: "there is an issue with the character that can grab the gold pull hooks. When his hook is in place, the chain is not shown correctly and the depth is off."
 - Recreated in the test game: On the Doorstep, Dori hanging from the gold hook under the round wall device. In 3D the chain ended well below the hook; on the flat screen it was whole.
 - Cause: the chain is a ribbon the game builds on the processor (exe+0xBF2510). It takes the points into the camera with the camera's view, which in 3D is the eye's, and brings them back with the camera's own place, which is still the flat game's. So the whole chain sat 0.30 lower than the hand (the game camera's tilt), 0.03 to the side in opposite directions for the two eyes (the wrong depth), and one unit aside with the head turned 20 degrees.
@@ -371,3 +371,12 @@ Status: fixed, waiting for the user's headset check | Severity: 2 | Stage: 2 | R
 - Fix: camera.lens_table_reuse (default on), src/render/lens_table.h: 64 places, and the one unused longest is given away. Values copied from the headset's lens are also recognised one by one, so the pause menu no longer passes the headset's angle off as the game's.
 - Checked in the test game with a copy of the user's save: broken by itself at the second mission with the switch off, right with it on (also at the next area load). Unit test: 20 areas of 20 new records.
 - The user's screenshots were not found: both sticks were pressed in, but the snapshot needs the left grip held as well.
+
+### BUG-037: B button icon out of proportion (gold hook, and Bilbo with the ring on); stud collection off with the ring on
+Status: fixed, waiting for the user's headset check | Severity: 3 | Stage: 2 | Reported: user, 2026-12-26 (15:53 session)
+- User: "the B icon is out of proportion, and when Bilbo uses the ring to go into the shadow realms the B icon is out of proportion also, as well as the stud collection being off."
+- Cause 1 (the B, everywhere): the letter is drawn straight on the screen, but the round "hold" meter around it is built in the world just in front of the game's own camera, and we drew it with the headset eye's: a flat oval beside the letter. The portrait that marks a hidden character is built the same way.
+- Fix 1: hud.world_icons_shape (default on), src/render/world_icons.h: both are drawn with the game's own camera and lens (the one its hearts use).
+- Cause 2 (ring on): the ring world ends each picture with a different shader, the start of our HUD panel. We kept a list of those with 16 places, and this one came after it was full. So the whole HUD (B, studs, hearts, map) stayed in the eyes' pictures, stretched.
+- Fix 2: hud.ring_world_panel (default on): the list holds them all.
+- Checked in the test game with each switch off and on: B with Sting, B with the ring on, B at the gold hook's spot in the mission; middle of the meter measured at the flat game's place (0.000, 0.027). Portrait seen round with it on, flat before. With the ring on, the hearts and map are back on the panel; no stud was collected with the ring on in the test, so that part is not seen.

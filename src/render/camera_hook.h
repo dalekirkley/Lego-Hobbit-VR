@@ -16,6 +16,7 @@ unsigned CamerasLastFrame(); // distinct camera objects in the last frame
 // The main scene camera's world matrix (before any change of ours) as of the
 // last frame; false if there was none.
 bool MainCameraWorld(float out[16]);
+bool IconCameraWorld(float out[16]);  // the game's own camera its hearts are drawn with (the newest); false if none lately
 // The point the game camera looks at (a matrix the game builds from
 // exe+0x2A8EA8 each frame, about 2.3 units in front of the camera, upright).
 // Candidate for the character's position; Stage 1 recon.
