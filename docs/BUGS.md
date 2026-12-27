@@ -329,6 +329,12 @@ BUG-015, 2026-12-27 (10:29 session, 8 min, first with vr.fine_timer and vr.loss_
 - CustomHeadsetOpenVR 1.3.0 is a third-party SteamVR add-on on this PC. It may be the cause of the stuck moment or just the one that measured it. Next test if the losses go on: one session with that add-on off in SteamVR (user's decision).
 - Checked without a headset only: unit tests, Stage 0 suite, the host accepts --side-events. Not yet run with SteamVR.
 
+BUG-015, 2026-12-27 (15:03 session, 16 min, first with vr.side_events): user: "Didn't see any this time" (black blinks); "I was playing on the dream air".
+- NOT a test of the blink fix. The headset was a Pimax Dream Air (SteamVR driver CustomHeadsetOpenVR), not the Steam Frame. SteamVR never held a reserve picture (reserve=0 in all 234 windows, xrEndFrame about 0.17 ms), so there was none to lose, and the blink only acts after a reserve was held.
+- vr.side_events ran: three slow answers from SteamVR (4.8, 10.1, 3.6 ms) and no gap over 3 ms between pictures. So xrPollEvent can wait that long, and the wait no longer holds up the picture loop. That it caused the earlier losses is still not proven.
+- CustomHeadsetOpenVR is what runs the Dream Air. Switching it off is only an option for a Steam Frame session.
+- Still needed: a normal session on the Steam Frame.
+
 ### BUG-028: the aiming mark is at the wrong depth
 Status: verified by the user in the headset, 2026-12-23 ("all fixed") | Severity: 2 | Stage: 2 | Reported: 2026-12-22 (21:36 session)
 - User: "remember how targeting depth was incorrect in Harry Potter, it's the same here too."
