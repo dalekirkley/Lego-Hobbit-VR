@@ -119,14 +119,18 @@ bool FakeHeadset() {
     static const bool on = live_config::Get()->GetBool("dev.fake_headset");
     return on;
 }
+double FakeHz() {
+    static const double hz = live_config::Get()->GetInt("dev.fake_refresh_hz");
+    return hz;
+}
 uint64_t FakeTick() {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     // dev.fake_request_late_ms: each made-up headset frame becomes visible 50-100% of
     // this long after its moment, like the real headset program's late requests
-    const double t = static_cast<double>(time_scale::RealQpc()) * 72.0 / static_cast<double>(f.QuadPart);
+    const double t = static_cast<double>(time_scale::RealQpc()) * FakeHz() / static_cast<double>(f.QuadPart);
     uint64_t tick = static_cast<uint64_t>(t);
-    const double late = live_config::Get()->GetFloat("dev.fake_request_late_ms") * 72.0 / 1000.0;
+    const double late = live_config::Get()->GetFloat("dev.fake_request_late_ms") * FakeHz() / 1000.0;
     if (late > 0.0) {
         const uint64_t h = (tick * 2246822519ULL) >> 7;
         const double need = late * (0.5 + 0.5 * static_cast<double>(h % 1000) / 1000.0);
@@ -137,7 +141,7 @@ uint64_t FakeTick() {
 void FakeRequest(FearVrRenderRequest& out) {
     out = {};
     out.frameId = FakeTick();
-    out.predictedDisplayTimeNs = out.frameId * 1000000000ULL / 72ULL;  // vr.headset_clock
+    out.predictedDisplayTimeNs = out.frameId * 1000000000ULL / static_cast<uint64_t>(FakeHz());  // vr.headset_clock
     {   // dev.fake_display_jitter_ms: wobble like the real headset's predictions
         const float j = static_cast<float>(live_config::Get()->GetFloat("dev.fake_display_jitter_ms"));
         if (j > 0.0f) {
@@ -282,8 +286,8 @@ bool LaunchHost() {
     // sees the real speed and its motion smoothing can make the pictures between.
     // vr.recover_reserve looks for a frame loop that waits too long: off with it.
     const bool fillIn = live_config::Get()->GetBool("vr.steamvr_fills_in");
-    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f%ls%ls%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
-             exe.c_str(), static_cast<unsigned long long>(g_session), ss, late ? L" --request-after-submit" : L"",
+    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f --max-fps %d%ls%ls%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
+             exe.c_str(), static_cast<unsigned long long>(g_session), ss, live_config::Get()->GetInt("vr.max_fps"), late ? L" --request-after-submit" : L"",
              fillIn ? L" --new-pairs-only" : L"",
              live_config::Get()->GetBool("vr.side_events") ? L" --side-events" : L"",
              live_config::Get()->GetBool("vr.protect_host") ? L" --protect-frame-loop" : L"",

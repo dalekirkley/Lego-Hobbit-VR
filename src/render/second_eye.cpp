@@ -12,6 +12,8 @@
 #include "render/camera_hook.h"
 #include "render/shaders/second_eye_colour.h"
 #include "render/shaders/second_eye_map.h"
+#include "render/shaders/second_eye_tiles.h"
+#include "render/shaders/second_eye_window.h"
 #include "render/tabletop.h"
 
 namespace lhobvr::second_eye {
@@ -27,7 +29,15 @@ constexpr float kMaxShift = 0.07f;  // of the picture's width: a thing about 40 
 IDirect3DTexture9* g_depth = nullptr;  // the game's (ours to release)
 IDirect3DTexture9* g_map = nullptr;    // where each pixel of the other eye's picture comes from
 UINT g_mapW = 0, g_mapH = 0;
-IDirect3DPixelShader9 *g_psMap = nullptr, *g_psColour = nullptr;
+IDirect3DTexture9 *g_tiles = nullptr, *g_window = nullptr;  // 1/16 by 1/8 of its size: the largest shifts
+IDirect3DPixelShader9 *g_psMap = nullptr, *g_psColour = nullptr, *g_psTiles = nullptr, *g_psWindow = nullptr;
+UINT TileW(UINT w) { return (w + 15) / 16; }
+UINT TileH(UINT h) { return (h + 7) / 8; }
+
+void ReleaseMaps() {
+    for (IDirect3DTexture9** t : {&g_map, &g_tiles, &g_window})
+        if (*t) (*t)->Release(), *t = nullptr;
+}
 IDirect3DStateBlock9* g_block = nullptr;
 bool g_busy = false;    // our own draw comes through the mod's hooks too
 bool g_mapped = false;  // g_map is this frame's
@@ -111,13 +121,14 @@ bool Pass(IDirect3DDevice9* d, IDirect3DPixelShader9* shader, IDirect3DTexture9*
         d->SetTexture(0, first), d->SetTexture(1, colour);
         for (DWORD s = 0; s < 2; ++s) {
             d->SetSamplerState(s, D3DSAMP_ADDRESSU, D3DTADDRESS_MIRROR), d->SetSamplerState(s, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-            d->SetSamplerState(s, D3DSAMP_MINFILTER, s ? D3DTEXF_LINEAR : D3DTEXF_POINT);
-            d->SetSamplerState(s, D3DSAMP_MAGFILTER, s ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+            d->SetSamplerState(s, D3DSAMP_MINFILTER, s && shader == g_psColour ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+            d->SetSamplerState(s, D3DSAMP_MAGFILTER, s && shader == g_psColour ? D3DTEXF_LINEAR : D3DTEXF_POINT);
             d->SetSamplerState(s, D3DSAMP_MIPFILTER, D3DTEXF_NONE), d->SetSamplerState(s, D3DSAMP_SRGBTEXTURE, 0);
         }
         // depth = a + e / distance, so a surface's shift 0.5 * scale * side / distance is a straight line in depth
         const float c[8] = {0.5f * g_scaleX * std::fabs(g_side) / e, a, g_side > 0.0f ? 1.0f : -1.0f, kMaxShift,
-                            1.0f / static_cast<float>(od.Width), live_config::Get()->GetBool("dev.show_second_eye_gaps") ? 1.0f : 0.0f, 0, 0};
+                            1.0f / static_cast<float>(g_mapW), live_config::Get()->GetBool("dev.show_second_eye_gaps") ? 1.0f : 0.0f,
+                            1.0f / static_cast<float>(TileW(g_mapW)), 1.0f / static_cast<float>(TileH(g_mapH))};
         d->SetPixelShaderConstantF(0, c, 2);
         const float w = static_cast<float>(od.Width) - 0.5f, h = static_cast<float>(od.Height) - 0.5f;
         const float q[4][6] = {{-0.5f, -0.5f, 0, 1, 0, 0}, {w, -0.5f, 0, 1, 1, 0}, {-0.5f, h, 0, 1, 0, 1}, {w, h, 0, 1, 1, 1}};
@@ -196,7 +207,7 @@ void OnPresent(bool pairInOne) {
 void OnPreReset() {
     if (g_depth) g_depth->Release(), g_depth = nullptr;
     if (g_block) g_block->Release(), g_block = nullptr;
-    if (g_map) g_map->Release(), g_map = nullptr;
+    ReleaseMaps();
     g_mapped = false;
     g_age = 1000;
 }
@@ -230,21 +241,27 @@ void TakeDepth(IDirect3DDevice9* d) {
     if (!g_depth || !g_seen || g_failed || g_busy) return;
     D3DSURFACE_DESC dd{};
     g_depth->GetLevelDesc(0, &dd);
-    if (g_map && (g_mapW != dd.Width || g_mapH != dd.Height)) g_map->Release(), g_map = nullptr;
+    if (g_map && (g_mapW != dd.Width || g_mapH != dd.Height)) ReleaseMaps();
     HRESULT hr = S_OK;
-    if (!g_psMap) hr = d->CreatePixelShader(reinterpret_cast<const DWORD*>(kSecondEyeMap), &g_psMap);
-    if (SUCCEEDED(hr) && !g_psColour) hr = d->CreatePixelShader(reinterpret_cast<const DWORD*>(kSecondEyeColour), &g_psColour);
+    const auto shader = [&](const BYTE* code, IDirect3DPixelShader9** ps) {
+        if (SUCCEEDED(hr) && !*ps) hr = d->CreatePixelShader(reinterpret_cast<const DWORD*>(code), ps);
+    };
+    shader(kSecondEyeTiles, &g_psTiles), shader(kSecondEyeWindow, &g_psWindow), shader(kSecondEyeMap, &g_psMap), shader(kSecondEyeColour, &g_psColour);
     if (SUCCEEDED(hr) && !g_map) {
-        hr = d->CreateTexture(dd.Width, dd.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_R32F, D3DPOOL_DEFAULT, &g_map, nullptr);
+        const auto picture = [&](UINT w, UINT h, IDirect3DTexture9** t) {
+            if (SUCCEEDED(hr)) hr = d->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_R32F, D3DPOOL_DEFAULT, t, nullptr);
+        };
+        picture(dd.Width, dd.Height, &g_map), picture(TileW(dd.Width), TileH(dd.Height), &g_tiles), picture(TileW(dd.Width), TileH(dd.Height), &g_window);
         g_mapW = dd.Width, g_mapH = dd.Height;
     }
     if (FAILED(hr)) {
         g_failed = true;
+        ReleaseMaps();
         LOG_E("second_eye: its shaders or picture were refused (0x%08lX); both eyes are drawn by the game again", hr);
         return;
     }
     g_busy = true;
-    g_mapped = Pass(d, g_psMap, g_depth, nullptr, g_map);
+    g_mapped = Pass(d, g_psTiles, g_depth, nullptr, g_tiles) && Pass(d, g_psWindow, g_tiles, nullptr, g_window) && Pass(d, g_psMap, g_depth, g_window, g_map);
     g_busy = false;
 }
 

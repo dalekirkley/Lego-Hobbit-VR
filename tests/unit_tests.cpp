@@ -34,6 +34,7 @@
 #include <thread>
 #include <chrono>
 #include <atomic>
+#include "pair_pace.h"
 #include "side_poll.h"
 
 static int g_failed = 0, g_passed = 0;
@@ -302,6 +303,24 @@ int main() {
         CHECK(p.sThumbLX == 32767 && p.sThumbRY == 32767);
         f.buttons = FEARVR_IB_LEFT_DPAD_LEFT | FEARVR_IB_LEFT_DPAD_UP | FEARVR_IB_LEFT_DPAD_RIGHT;
         CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
+    }
+
+    // vr.max_fps: which refreshes show a new pair
+    {
+        lhobvr::PairPace p;
+        CHECK(p.RefreshesPerPair(60) == 1 && p.HoldUs(60, 0.0) == 0.0);  // rate not known yet
+        p.NotePeriod(1e6 / 120.0);
+        CHECK(p.RefreshesPerPair(60) == 2 && p.RefreshesPerPair(0) == 1 && p.RefreshesPerPair(40) == 3);
+        CHECK(std::fabs(p.HoldUs(60, 2000.0) - 10500.0) < 1.0);  // 1.5 refreshes after the last one, 2 ms gone
+        CHECK(p.HoldUs(60, 13000.0) == 0.0);                     // already late: no more waiting
+        p.NotePeriod(1e6 / 60.0);                                // SteamVR holding a slow program back
+        CHECK(p.RefreshesPerPair(60) == 2);
+        p.NotePeriod(1e6 / 72.0);                                // a new refresh rate
+        CHECK(p.RefreshesPerPair(60) == 1 && p.HoldUs(60, 0.0) == 0.0);
+        p.NotePeriod(1e6 / 90.0);
+        CHECK(p.RefreshesPerPair(60) == 1);
+        p.NotePeriod(1e6 / 144.0);
+        CHECK(p.RefreshesPerPair(60) == 2);
     }
 
     // vr.loss_trace: the last 32 frames, oldest first; a late picture and a skipped display moment show

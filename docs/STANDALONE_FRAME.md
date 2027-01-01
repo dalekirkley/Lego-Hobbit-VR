@@ -138,3 +138,18 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 
 - Not known yet: how it looks worn, and the speed worn (SteamVR takes its share then; the worn test before gave 26-32 pairs).
 - The graphics chip now works 12.6-14 of 13.9 ms a picture at 903 MHz: it is now close to being the limit too, so vr.supersampling below 1 may now help.
+
+### Worn test 3, 2027-01-01 12:08-12:14 (from_depth), and what followed
+- User: "It's better, but there is a very noticeable fringe effect. Aim for 60fps and switch the headset to 120Hz."
+- Log: 36-54 pairs a second in play (about 40 once at 120 Hz), game 13-20 ms, gpu 15-24 ms a picture: 60-70% of the speed not worn. The refresh rate went 72 -> 108 -> 120 during the session; SteamVR had already saved 120 Hz for this game, nothing changed there by us.
+- Fringe: a ghost line of a near thing's colour along the far rim of every filled-in strip. Cause: strips under 2 pixels wide were taken for the near thing itself. Fixed in second_eye.hlsl; the background within 4 pixels of an edge is also fetched from further out now (the game softens its edges). Strongly wrong pixels: filled-in places 20.9 -> 18.5%, beside them 12.0 -> 9.9%; the line is gone to the eye at 2x zoom. Not seen worn yet.
+- Cheaper search: two tiny passes first find the largest shift in reach. Same picture.
+- `vr.max_fps = 60` (host patch 0025): each pair shown for the same number of refreshes, 2 at 120 Hz; log line lhobvr_pair_pace says how many refreshes each was shown. Logic unit tested; not yet run with a real headset session.
+
+| Not worn, walk route, low settings | Standing | Walk end |
+|---|---|---|
+| 2304x1728, screen pretended at 72 Hz | 72 | 71 |
+| 2304x1728, pretended at 120 Hz | 94 | 69 |
+| 0.8 (1840x1376), pretended at 120 Hz | 107-109 | 81 |
+
+- Set for the user: vr.supersampling 0.8, vr.max_fps 60. `tools/frame/watch_worn.sh` records chip speeds and busy threads during the next worn session.

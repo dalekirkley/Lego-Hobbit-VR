@@ -545,6 +545,15 @@
       "label": "Smooth jagged edges (the game's own edge antialiasing)",
       "stage": 2
     },
+    "dev.fake_refresh_hz": {
+      "type": "int",
+      "default": 72,
+      "min": 30,
+      "max": 240,
+      "section": "Developer",
+      "label": "Pretend headset only: pictures a second it asks for",
+      "stage": 2
+    },
     "dev.fake_request_late_ms": {
       "type": "float",
       "default": 0,
@@ -637,6 +646,15 @@
       "default": false,
       "section": "VR",
       "label": "For slow graphics chips (Steam Frame without a PC): send SteamVR only new pictures, so its Motion Smoothing makes the ones in between (turn Motion Smoothing on in SteamVR; next start)",
+      "stage": 2
+    },
+    "vr.max_fps": {
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 144,
+      "section": "VR",
+      "label": "With vr.steamvr_fills_in: 3D pictures a second to aim for, so that each is shown equally long (60 on a 120 Hz headset = every second refresh; 0 = as many as possible; next start)",
       "stage": 2
     },
     "vr.side_events": {

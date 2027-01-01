@@ -1,0 +1,94 @@
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -149,6 +149,11 @@
+             options.newPairsOnly = true;
+             continue;
+         }
++        if (argument == "--max-fps") {  // LEGO Hobbit VR (patch 0025)
++            if (++index >= argc) throw std::runtime_error("--max-fps needs a number");
++            options.maxFps = std::atoi(argv[index]);
++            continue;
++        }
+         if (argument == "--side-events") {  // LEGO Hobbit VR (patch 0023)
+             options.sideEvents = true;
+             continue;
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1,5 +1,6 @@
+ #include "openxr_host.h"
+ #include "reserve_keeper.h"  // LEGO Hobbit VR (patch 0019)
++#include "pair_pace.h"
+ #include "loss_trace.h"      // LEGO Hobbit VR (patch 0022)
+ #include "gpu_watch.h"       // LEGO Hobbit VR (patch 0022)
+ #include "side_poll.h"       // LEGO Hobbit VR (patch 0023)
+@@ -1206,6 +1207,14 @@
+         if (ipcBridge_) ipcBridge_->SetDropOldPairs(options_.dropOldPairs);  // patch 0018
+         NoteGap();  // patch 0023
+         if (plannedPause_.seconds > 0 && blackFrames_ == 0) DoPlannedPause();  // patch 0021
++        if (pacedPair_ && options_.maxFps > 0) {  // patch 0025: each pair the same number of refreshes
++            const double holdUs = pairPace_.HoldUs(options_.maxFps, static_cast<double>(MicrosecondsSince(lastWaitReturn_)));
++            if (holdUs > 500.0) {
++                Sleep(static_cast<DWORD>(holdUs / 1000.0));
++                ++pairHolds_;
++            }
++        }
++        pacedPair_ = false;
+         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
+         XrFrameState frameState{XR_TYPE_FRAME_STATE};
+         lhobvr::FrameTrace trace;  // patch 0022
+@@ -1215,6 +1224,25 @@
+                 "xrWaitFrame");
+         trace.waitUs = static_cast<std::uint32_t>(TraceClock() - trace.startUs);
+         trace.displayUs = frameState.predictedDisplayTime / 1000;
++        {   // patch 0025
++            lastWaitReturn_ = SteadyClock::now();
++            pairPace_.NotePeriod(static_cast<double>(frameState.predictedDisplayPeriod) / 1000.0);
++            const double stepUs = static_cast<double>(frameState.predictedDisplayTime - lastDisplayTime_) / 1000.0;
++            lastDisplayTime_ = frameState.predictedDisplayTime;
++            if (pairPace_.PeriodUs() > 0.0) {
++                const int n = static_cast<int>(stepUs / pairPace_.PeriodUs() + 0.5);
++                ++refreshSteps_[n < 1 ? 0 : n > 4 ? 4 : n - 1];
++            }
++            if (++refreshStepFrames_ >= 300 && options_.newPairsOnly) {
++                std::ostringstream text;
++                text << "refresh=" << (pairPace_.PeriodUs() > 0.0 ? 1e6 / pairPace_.PeriodUs() : 0.0) << " aim=" << options_.maxFps
++                     << " refreshes_per_pair=" << pairPace_.RefreshesPerPair(options_.maxFps) << " shown_for_1_2_3_4_more=" << refreshSteps_[0] << "/"
++                     << refreshSteps_[1] << "/" << refreshSteps_[2] << "/" << refreshSteps_[3] << "/" << refreshSteps_[4] << " held=" << pairHolds_;
++                logger_.Write("INFO", "lhobvr_pair_pace", text.str());
++                for (auto& c : refreshSteps_) c = 0;
++                refreshStepFrames_ = pairHolds_ = 0;
++            }
++        }
+ 
+         XrFrameBeginInfo beginInfo{XR_TYPE_FRAME_BEGIN_INFO};
+         CheckXr(instance_, xrBeginFrame(session_, &beginInfo), "xrBeginFrame");
+@@ -1431,6 +1459,7 @@
+                     const std::uint64_t due = requestFrameId_ > 1 ? requestFrameId_ - 1 : 0;
+                     float movieCut = 0.0F;
+                     if (options_.newPairsOnly && nativeStereo && !ipcBridge_->MovieCrop(movieCut)) {
++                        pacedPair_ = true;  // patch 0025
+                         // LEGO Hobbit VR (patch 0024): on a slow graphics chip the game
+                         // needs two headset frames per pair. Sending the old pair again
+                         // told SteamVR all was well, so its motion smoothing never
+@@ -2664,6 +2693,11 @@
+     std::uint64_t reusedFrames_{0};
+     std::uint64_t pairWaits_{0}, pairWaitsArrived_{0}, pairWaitTotalUs_{0};  // patch 0016
+     std::uint64_t gaveUpOnPair_{0};  // patch 0024
++    lhobvr::PairPace pairPace_;  // patch 0025
++    bool pacedPair_{false};
++    SteadyClock::time_point lastWaitReturn_{};
++    XrTime lastDisplayTime_{0};
++    unsigned refreshSteps_[5]{}, refreshStepFrames_{0}, pairHolds_{0};
+     // patch 0017
+     bool protected_{false};
+     lhobvr::ReserveKeeper reserveKeeper_;  // patch 0019
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -21,6 +21,7 @@
+     // LEGO Hobbit VR (patch 0016, BUG-015): wait up to this long for the pair
+     // that is due before showing the previous one again (0 = never wait)
+     bool newPairsOnly{false};  // patch 0024
++    int maxFps{0};  // patch 0025: 3D pairs a second to aim for; 0 = as many as come
+     std::uint32_t pairWaitUs{0};
+     // LEGO Hobbit VR (patch 0017, BUG-015): run at high priority so the busy
+     // game cannot hold the frame loop up
