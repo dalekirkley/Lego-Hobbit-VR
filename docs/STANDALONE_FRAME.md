@@ -24,7 +24,7 @@ Status: F0 passed. F1 started 2026-12-31: the unchanged mod (0.9.1 + b761b82) st
 
 ## Savings, largest expected first
 1. Draw both eyes from one game step (record the draw calls, replay them for the second eye). Removes the game's own work for half the pictures. Also removes the time difference between the eyes. Large and risky.
-2. Render only what the eye sees. Today the game draws 4408x2480 and each eye uses 2480x2480: 44% of the width is thrown away. A square picture at 1728x1728 is 27% of today's pixels.
+2. A square picture instead of 16:9. CORRECTED 2027-01-01: the first version said 44% of the width is thrown away. Wrong: the wide picture is squeezed into the square eye view (lens height/width 1, host stretches it), so all of it is used, only sharper sideways than up and down. A square picture of the same number of pixels looks more even; it saves work only where the width is above what the headset shows (1728).
 3. Game effects off (SSAO, edge smoothing, depth of field, motion blur), shorter shadow and reflection passes.
 4. 36 game pictures a second, headset at 72, with the head movement corrected on every one.
 5. Foveated rendering (sharp only where you look): needs a way through Direct3D 9 on DXVK; unknown.
@@ -68,3 +68,18 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 - The low-settings and 640x360 runs never reached the level (script trouble, since changed). No result. bench.sh now also logs clock speeds and temperature, to explain differences between runs.
 - A second series (low, publish_when_ready again, 640x360, low again) was started and cut off when the headset dropped off the network at 00:01 on 2027-01-01.
 - After such a cut, check on the headset: the game closed, lhobvr.ini equal to lhobvr.ini.player, pcconfig and real saves unchanged.
+
+### Repeats, 2027-01-01 (1280x720 unless said; eye pictures a second)
+| Run | Standing | Last 5 s of the walk |
+|---|---|---|
+| A as before (3 runs in all) | 85-87 | 58, 58, 60 |
+| B publish_when_ready (3 runs) | 109-112, one run 75-82 | 76, 77, 78 |
+| C B + low settings (2 runs) | 124-130 | 84, 92 |
+| D C at 640x360 (1 run) | 130 | 94 |
+
+- C = SSAO, lens filter, water distortion, ring effect, bloom and edge smoothing off, shadows 1, shaders 1.
+- publish_when_ready: about +30% while walking, in all three runs.
+- All the low settings together: about +10-20% on top, for a plainer picture.
+- D against C: a quarter of the pixels, 5-11% faster. So the number of pixels is not the main limit. The "gpu" time is first to last work of a picture and includes waiting for the game to send the next piece, so it does not show a busy graphics chip.
+- One B run stood still at 75-82 instead of 110 and was also slower in the mod's own work: something else on the headset was busy, or heat (95 C in that run, 75-88 C in the others). Not explained.
+- Midnight: a test start came up at 00:11, after the script had put the player's settings back, and ran to the opening scene with the real profile. No save written. bench.sh now waits for and closes a late start.
