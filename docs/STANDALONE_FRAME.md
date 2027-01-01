@@ -47,6 +47,6 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 - F1 first start, 2026-12-31, started over the network, headset not worn. SteamOS 0.5.12, Proton 11.0-100 (ARM64), no launch options, no code changes:
   - The game exe is the same file as on the PC. Proton loads our d3d9.dll without an override. All hooks install.
   - lhobvr-host.exe starts with the runtime files of Proton (no Microsoft files needed beside it), reaches SteamVR/OpenXR 2.19.7, eye size 1728x1728, Frame controller profile bound, same graphics chip on both sides, game connected.
-  - Opening scenes at 1280x720, no eye pictures sent yet: 134-163 pictures a second, 6.1-7.5 ms each, graphics chip 6.1-7.8 ms. So the graphics chip is the limit here, not the processor as guessed. In the level: not measured.
+  - Opening scenes at 1280x720, no eye pictures sent yet: 134-163 pictures a second, 6.1-7.5 ms each, graphics chip 6.1-7.8 ms. So probably the graphics chip is the limit here, not the processor as guessed. Caution: the two times are nearly equal in every line, so the graphics time may include waiting; check with a second picture size. In the level: not measured.
   - Settings for this test: the player ini plus vr.render_resolution = game and diagnostics.gpu_time = true.
 - On the headset: the backup of saves, settings and the game folder list is in ~/lhobvr/backup-before-mod. To remove the mod there: delete d3d9.dll and lhobvr* from the game folder.
