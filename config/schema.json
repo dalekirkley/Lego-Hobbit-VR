@@ -613,6 +613,13 @@
       "label": "When sync is lost, write the timing of the last 32 pictures to the headset program's log (BUG-015; next start)",
       "stage": 2
     },
+    "vr.publish_when_ready": {
+      "type": "bool",
+      "default": false,
+      "section": "VR",
+      "label": "For slow graphics chips (Steam Frame without a PC): the game draws on while the graphics chip finishes a pair of pictures, instead of standing still",
+      "stage": 2
+    },
     "vr.side_events": {
       "type": "bool",
       "default": true,

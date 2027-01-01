@@ -89,6 +89,7 @@ unsigned g_vpLastCount = 0;
 
 HRESULT STDMETHODCALLTYPE HookSetViewport(IDirect3DDevice9* dev, const D3DVIEWPORT9* vp) {
     lhobvr::gpu_time::OnFirstWork(dev);  // diagnostics.gpu_spikes: the frame's first work
+    lhobvr::xr_bridge::PollPublish();    // vr.publish_when_ready: called many times a frame
     if (vp) {
         unsigned i = 0;
         for (; i < g_vpCount; ++i)

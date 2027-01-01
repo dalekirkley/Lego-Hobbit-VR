@@ -320,6 +320,7 @@ bool LaunchHost() {
 }
 
 void Drain();  // copy worker, below
+bool PublishLate(bool wait);  // vr.publish_when_ready, below
 
 // ---- shared textures --------------------------------------------------------------
 void ReleaseTextures() {
@@ -349,6 +350,7 @@ bool EnsureTextures(IDirect3DDevice9* game, UINT w, UINT h, D3DFORMAT backFmt) {
     if (g_direct) {
         if (g_w == w && g_h == h && g_tex[0][0]) return true;
         Drain();
+        PublishLate(true);
         ReleaseTextures();
         for (uint32_t e = 0; e < FEARVR_EYE_COUNT; ++e)
             for (uint32_t i = 0; i < FEARVR_SLOTS_PER_EYE; ++i) {
@@ -543,14 +545,15 @@ bool FinishReadback(int b, int slot, bool bothEyes, int eye) {
 FearVrGameCameraSample g_fade[FEARVR_EYE_COUNT] = {};  // play.outside_view_fade, per eye (host patch 0003)
 SRWLOCK g_fadeLock = SRWLOCK_INIT;
 
-void MarkReady(int i, uint64_t frameId) {
+// `fade`: the view edges that belong to this pair (null: the newest ones)
+void MarkReady(int i, uint64_t frameId, const FearVrGameCameraSample* fade = nullptr) {
     ++g_generation;
     AcquireSRWLockShared(&g_fadeLock);
     for (int e = 0; e < FEARVR_EYE_COUNT; ++e) {
         FearVrSlot& s = g_shared->slot[e][i];
         s.frameId = frameId;
         s.generation = g_generation;
-        s.camera = g_fade[e];  // flags 0 = no fade (host ignores it)
+        s.camera = fade ? fade[e] : g_fade[e];  // flags 0 = no fade (host ignores it)
         if (g_slotMovie[i] > 0.0f) {  // 3D movie frame (host patch 0012)
             s.camera = {};
             s.camera.flags = FEARVR_GCF_LHPVR_MOVIE;
@@ -695,6 +698,38 @@ bool QueueJob(int buf, int slot, int eye, bool both, bool publish, uint64_t fram
     return true;
 }
 
+// vr.publish_when_ready (standalone Steam Frame, docs/STANDALONE_FRAME.md): a
+// finished pair waits here until the GPU has drawn it, while the game already
+// draws the next picture. Before, the game stood still for that (8 ms a pair
+// on the headset's own chip). At most one pair waits; device thread only.
+struct LatePair {
+    bool on = false;
+    bool mono = false;
+    int slot = 0;
+    uint64_t frameId = 0;
+    FearVrGameCameraSample fade[FEARVR_EYE_COUNT] = {};  // as it was when the pair was drawn
+    IDirect3DQuery9* query = nullptr;
+} g_late;
+
+// True when nothing waits any more. `wait`: stand still until the GPU is done.
+bool PublishLate(bool wait) {
+    if (!g_late.on) return true;
+    HRESULT hr;
+    while ((hr = g_late.query->GetData(nullptr, 0, D3DGETDATA_FLUSH)) == S_FALSE) {
+        if (!wait) return false;
+        YieldProcessor();
+    }
+    g_late.on = false;
+    if (FAILED(hr)) {  // device trouble: never show a picture that may be half drawn
+        ReleaseSlot(g_late.slot);
+        ++g_dropped;
+        return true;
+    }
+    MarkReady(g_late.slot, g_late.frameId, g_late.fade);
+    if (g_late.mono) ++g_monoFrames; else ++g_pairs;
+    return true;
+}
+
 // vr.d3d9ex: copy the back buffer into the slot texture(s) on the GPU; when
 // publishing, wait until the GPU has done it (and the frame before it), then
 // hand the pair to the host.
@@ -732,6 +767,24 @@ bool DirectCapture(IDirect3DDevice9* game, int slot, int eye, bool both, bool pu
     if (g_slotFailed[slot]) {
         g_slotFailed[slot] = false;
         return false;
+    }
+    if (live_config::Get()->GetBool("vr.publish_when_ready")) {
+        PublishLate(true);  // only one pair may wait
+        if (g_late.query || SUCCEEDED(game->CreateQuery(D3DQUERYTYPE_EVENT, &g_late.query))) {
+            g_late.query->Issue(D3DISSUE_END);
+            g_late.on = true;
+            g_late.mono = both;
+            g_late.slot = slot;
+            g_late.frameId = frameId;
+            AcquireSRWLockShared(&g_fadeLock);
+            for (int e = 0; e < FEARVR_EYE_COUNT; ++e) g_late.fade[e] = g_fade[e];
+            ReleaseSRWLockShared(&g_fadeLock);
+            PublishLate(false);
+            QueryPerformanceCounter(&z);
+            g_split[2] += QpcMs(m, z);
+            ++g_splitPub;
+            return true;
+        }
     }
     if (g_gameQuery || SUCCEEDED(game->CreateQuery(D3DQUERYTYPE_EVENT, &g_gameQuery))) {
         g_gameQuery->Issue(D3DISSUE_END);
@@ -995,8 +1048,11 @@ struct StepClock {
     }
 };
 
+void PollPublish() { PublishLate(false); }
+
 void OnPresent(IDirect3DDevice9* game) {
     if (!g_shared || !g_devEx) return;
+    PublishLate(false);
     PresentTimer timer;
     StepClock steps;
     steps.kindBefore = static_cast<int>(g_job.kind);

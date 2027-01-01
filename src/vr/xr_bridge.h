@@ -22,6 +22,7 @@ namespace lhobvr::xr_bridge {
 
 void OnDeviceCreated(IDirect3DDevice9* gameDevice);  // starts IPC + host (features.vr_enabled)
 void OnPresent(IDirect3DDevice9* gameDevice);        // before the real Present
+void PollPublish();                                  // vr.publish_when_ready: hand over a pair the GPU has finished (device thread)
 void OnPreReset();                                   // the back buffer is about to change
 void Shutdown();
 
