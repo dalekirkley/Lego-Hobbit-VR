@@ -165,6 +165,15 @@ void EndRedirect() {
     for (int i = 0; i < 4; ++i) g_setRS(g_dev, kForced[i], g_gameRS[i]);
 }
 
+// vr.render_resolution = 4x3: a narrower picture keeps its shape, in the middle of
+// the panel. How much of the panel's width it takes (16:9: all of it).
+UINT PanelWidthUsed() {
+    D3DSURFACE_DESC bd{};
+    if (!g_back || FAILED(g_back->GetDesc(&bd)) || !bd.Height) return kW;
+    if (static_cast<UINT64>(bd.Width) * kH * 100 >= static_cast<UINT64>(bd.Height) * kW * 99) return kW;
+    return bd.Width * kH / bd.Height;
+}
+
 void BeginRedirect(bool scratch) {
     g_redirected = true;
     g_redirFrom = g_gameRT0;
@@ -174,6 +183,10 @@ void BeginRedirect(bool scratch) {
     } else {
         if (!g_captured) g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0x00000000, 1.0F, 0);
         g_captured = true;
+    }
+    if (const UINT w = PanelWidthUsed(); w != kW) {  // the minimap is drawn without setting one itself
+        const D3DVIEWPORT9 v{(kW - w) / 2, 0, w, kH, 0.0f, 1.0f};
+        g_setVP(g_dev, &v);
     }
     for (int i = 0; i < 4; ++i) g_setRS(g_dev, kForced[i], kForcedValue[i]);
     g_additiveAlpha = false;
@@ -600,7 +613,8 @@ HRESULT STDMETHODCALLTYPE HSetVP(IDirect3DDevice9* d, const D3DVIEWPORT9* vp) {
         D3DSURFACE_DESC bd{};
         g_back->GetDesc(&bd);
         D3DVIEWPORT9 v = *vp;
-        v.X = vp->X * kW / bd.Width, v.Width = vp->Width * kW / bd.Width;
+        const UINT w = PanelWidthUsed();
+        v.X = (kW - w) / 2 + vp->X * w / bd.Width, v.Width = vp->Width * w / bd.Width;
         v.Y = vp->Y * kH / bd.Height, v.Height = vp->Height * kH / bd.Height;
         return g_setVP(d, &v);
     }

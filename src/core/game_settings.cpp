@@ -102,7 +102,11 @@ void ApplyEarly(HMODULE self) {
     const std::string& res = cfg.GetString("vr.render_resolution");
     unsigned gw = res == "1440p" ? 2560 : res == "4k" ? 3840 : res == "5k" ? 5120 : 0;
     unsigned gh = res == "1440p" ? 1440 : res == "4k" ? 2160 : res == "5k" ? 2880 : 0;
-    if (res == "steamvr") {
+    // "4x3": the same height, but less wide: the wide picture is squeezed into the
+    // square eye view anyway (standalone Steam Frame: 25% less to draw). Not square:
+    // the game cuts the sides of its menus off in anything narrower than 4:3.
+    const bool narrow = res == "4x3";
+    if (res == "steamvr" || narrow) {
         unsigned rw = 0, rh = 0;
         FILE* f = nullptr;
         if (_wfopen_s(&f, (dir + L"\\lhobvr-eye-size.txt").c_str(), L"r") == 0 && f) {
@@ -114,7 +118,7 @@ void ApplyEarly(HMODULE self) {
         gh = static_cast<unsigned>(rh * ss + 0.5);
         if (gh < 540) gh = 540;
         if (gh > 4320) gh = 4320;
-        gw = (gh * 16 / 9) & ~7u;
+        gw = (narrow ? gh * 4 / 3 : gh * 16 / 9) & ~7u;
         g_lines.push_back("game settings: picture size from SteamVR: " + std::to_string(rh) + " recommended x " +
                           std::to_string(ss).substr(0, 4) + " supersampling = " + std::to_string(gw) + "x" +
                           std::to_string(gh));

@@ -105,3 +105,21 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 - Look for in the worn session: vrcompositor.txt "reprojected" count, host log pair_waits/reused, lhobvr.log pairs a second.
 - Set on the headset for that test: both new settings, edge smoothing off, and in the game's pcconfig SSAO, lens filter, water distortion, ring effect, bloom, edge smoothing off, shadows 1, shaders 1. The files as they were: ~/lhobvr/before-speed-test.
 - Later: XR_EXT_frame_synthesis (depth + motion) is what Valve recommends; needs the game's depth picture.
+
+### Worn test 2, 2027-01-01 10:57, and what followed
+- User: "About the same, resolution is unusably low." (1280x720, low settings, publish_when_ready, steamvr_fills_in.)
+- Log: in 3D play 48-62 eye pictures a second, so 26-32 pairs; the host sent only new pairs (reused 0-4 of 300, xr_fps 29-33); SteamVR reprojected 2591 of 8688 (the worn test before: 49 of 9251). So the sending works. Whether real motion smoothing or only head-turn correction filled the gaps is not known: no log says it.
+- At 1280x720 the HUD panel never came on (0 HUD draws on it); at 1440p, square and 4x3 it does. Cause not looked for; 1280x720 is no longer used.
+- vr.supersampling does nothing with a fixed size such as `game`; the user tried it from the menu.
+- New size `vr.render_resolution = 4x3`: SteamVR's height, width 4/3 of it (2304x1728 here, 4.3 times the pixels of 1280x720). vr.supersampling works with it.
+- Square (1728x1728) was tried first: the game cuts its menus off at the sides in anything narrower than 4:3; its AspectRatio setting 1, 2, 3 changes nothing.
+- hud_panel: a narrower picture keeps its shape in the middle of the panel (the code assumed 16:9).
+
+| Run (low settings) | Standing | Walk end |
+|---|---|---|
+| square 1728x1728 | 116 | 87 |
+| 4x3 2304x1728 (2 runs) | 107-112 | 75, 75 |
+| 1280x720 again, for comparison | 124-130 | 84-92 |
+
+- So full sharpness costs about 10-15%. The game's own processor work per picture stays the limit; each 3D pair needs it twice.
+- Next large saving, not started: draw the second eye without running the game a second time. Either replay the draw calls (exact, large, saves only part of the processor work) or make it from the first eye's picture and depth (one game picture per pair, so up to twice the pairs; faults at the edges of near things).

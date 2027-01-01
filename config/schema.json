@@ -471,13 +471,14 @@
       "default": "steamvr",
       "values": [
         "steamvr",
+        "4x3",
         "game",
         "1440p",
         "4k",
         "5k"
       ],
       "section": "VR",
-      "label": "Picture size the game draws: steamvr = SteamVR's recommended size x vr.supersampling (standard); or fixed sizes (needs game restart)",
+      "label": "Picture size the game draws: steamvr = SteamVR's recommended size x vr.supersampling (standard); 4x3 = the same height but less wide (faster, for the Steam Frame without a PC); or fixed sizes (needs game restart)",
       "stage": 2
     },
     "play.world_scale": {

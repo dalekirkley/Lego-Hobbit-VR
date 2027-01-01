@@ -33,7 +33,8 @@ n() { grep -ac 'speed: ' "$log"; }
 until grep -aq 'first frame presented' "$log" 2>/dev/null; do [ $(el) -gt 60 ] && { echo "no first frame"; late; exit 1; }; sleep 1; done
 grep -aq 'test_profile: on' "$log" || { echo "test profile is not on"; exit 1; }
 while ! grep -aq 'outside-view fade eye' "$log"; do  # the first 3D picture: in the level
-  [ $(el) -gt 240 ] && { echo "$L: not in the level, free $(mem)"; touch "$D/lhobvr_shot"; sleep 2; cp "$D/lhobvr_shot.bmp" $B/shot-$L.bmp; exit 1; }
+  [ $(el) -gt ${LIMIT:-240} ] && { echo "$L: not in the level, free $(mem)"; touch "$D/lhobvr_shot"; sleep 2; cp "$D/lhobvr_shot.bmp" $B/shot-$L.bmp; exit 1; }
+  [ -n "$SHOTS" ] && { k=$((k+1)); touch "$D/lhobvr_shot"; sleep 1.2; mv "$D/lhobvr_shot.bmp" $B/menu-$L-$(printf %02d $k).bmp 2>/dev/null; }
   echo 'a wait:2000' > "$D/lhobvr_press"; sleep 2.2; done
 echo "world loading after $(el) s"; s=$(n); while [ $(( $(n) - s )) -lt 5 ]; do sleep 0.5; done
 a=$(n); while [ $(( $(n) - a )) -lt 2 ]; do sleep 0.3; done
@@ -41,7 +42,7 @@ clocks > $B/clocks-$L.txt & CK=$!
 ( sleep 10; G=$(pgrep -f '^[A-Z]:.*LEGOHobbit.exe' | head -1); top -H -b -d 5 -n 2 -p $G > $B/threads-$L.txt; top -b -d 3 -n 2 > $B/procs-$L.txt ) 2>/dev/null &
 echo 'ldown:9000 lleft:3000 ldown:8000' > "$D/lhobvr_press"; sleep 0.3; b=$(n); while [ $(( $(n) - b )) -lt 4 ]; do sleep 0.3; done
 kill $CK
-[ -n "$SHOT" ] && { touch "$D/lhobvr_shot"; sleep 3; cp "$D/lhobvr_shot.bmp" $B/shot-$L.bmp; }
+[ -n "$SHOT" ] && { touch "$D/lhobvr_shot"; touch "$D/lhobvr_hudshot"; sleep 3; cp "$D/lhobvr_shot.bmp" $B/shot-$L.bmp; mv "$D/lhobvr_hud.bmp" $B/hud-$L.bmp 2>/dev/null; rm -f "$D/lhobvr_hudshot"; }
 echo "== $L ${W}x$H $KV | $X"; grep -a 'speed: ' "$log" | tail -6 | sed -E 's/.*speed: ([0-9.]+) fps.*avg ([0-9.]+).*p99 ([0-9.]+).*(game [0-9.]+) present.*(gpu [0-9.]+).*(mod [0-9.]+).*/\1 a second, \2 ms (p99 \3) \4 \5 \6/'
 grep -a 'per published pair' "$log" | tail -1 | grep -o 'waiting.*'
 awk '{g+=$1;a+=$2;b+=$3;c+=$4;m=$5;if($6>t)t=$6;n++} END {printf "clocks: graphics %.0f of %.0f MHz, processor %.0f %.0f %.0f MHz, hottest %.0f C\n",g/n/1e6,m/1e6,a/n/1e3,b/n/1e3,c/n/1e3,t/1e3}' $B/clocks-$L.txt
