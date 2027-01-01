@@ -1,7 +1,7 @@
 # The mod running on the Steam Frame itself (no PC)
 
 Asked 2026-12-31: "Can we create a Steam Frame native version of the mod and make it as efficient as possible to get the frame rate as fast as possible."
-Status: research done, nothing built, nothing tried on a Steam Frame. Waiting for test F0.
+Status: F0 passed (2026-12-31): the plain game runs on the Steam Frame. Nothing built yet. Next is F1, which needs Developer Mode and a file connection.
 
 ## What "native" can mean
 - The game stays a 32-bit Windows program; there is no source code to rebuild it for the headset's ARM chip. SteamOS runs it through Proton (Windows to Linux) and FEX (PC processor to ARM).
@@ -38,3 +38,8 @@ Status: research done, nothing built, nothing tried on a Steam Frame. Waiting fo
 - F3: savings 1, if F2 shows the processor is the limit.
 - F4: 5 and 6, package, a note in the README.
 Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 9, `vr.protect_host` and other Windows-only tricks, save sync between PC and headset.
+
+## Results
+- F0, 2026-12-31, user: "Game starts, it averages over 60fps at 720p". Plain game, flat, on the headset. Place, lows, and processor and graphics load not reported; a frame rate cap is not ruled out.
+  - 60 a second is at most 16.7 ms a picture. Drawn twice, once per eye, that is about 30 pairs a second; 36 needs 13.9 ms a picture, 72 needs 6.9 ms.
+  - 1280x720 is 0.92 million pixels, 1728x1728 is 2.99 million (3.2 times). So the graphics chip may become the limit. Still to learn: which of the two limits it now (same walk at two picture sizes, no cap).
