@@ -42,6 +42,9 @@ clocks > $B/clocks-$L.txt & CK=$!
 ( sleep 10; G=$(pgrep -f '^[A-Z]:.*LEGOHobbit.exe' | head -1); top -H -b -d 5 -n 2 -p $G > $B/threads-$L.txt; top -b -d 3 -n 2 > $B/procs-$L.txt ) 2>/dev/null &
 echo 'ldown:9000 lleft:3000 ldown:8000' > "$D/lhobvr_press"; sleep 0.3; b=$(n); while [ $(( $(n) - b )) -lt 4 ]; do sleep 0.3; done
 kill $CK
+# EYES=1 (needs diagnostics.recon): both eyes' pictures, made by the mod and then drawn by the game
+eyes() { touch "$D/lhobvr_eyeshot"; sleep 5; for e in 0 1; do mv "$D/lhobvr_eye$e.bmp" $B/eye-$1-$e.bmp; done; }
+[ -n "$EYES" ] && { eyes made; sed -i 's/^vr.second_eye = .*/vr.second_eye = drawn/' "$D/lhobvr.ini"; sleep 4; eyes drawn; }
 [ -n "$SHOT" ] && { touch "$D/lhobvr_shot"; touch "$D/lhobvr_hudshot"; sleep 3; cp "$D/lhobvr_shot.bmp" $B/shot-$L.bmp; mv "$D/lhobvr_hud.bmp" $B/hud-$L.bmp 2>/dev/null; rm -f "$D/lhobvr_hudshot"; }
 echo "== $L ${W}x$H $KV | $X"; grep -a 'speed: ' "$log" | tail -6 | sed -E 's/.*speed: ([0-9.]+) fps.*avg ([0-9.]+).*p99 ([0-9.]+).*(game [0-9.]+) present.*(gpu [0-9.]+).*(mod [0-9.]+).*/\1 a second, \2 ms (p99 \3) \4 \5 \6/'
 grep -a 'per published pair' "$log" | tail -1 | grep -o 'waiting.*'

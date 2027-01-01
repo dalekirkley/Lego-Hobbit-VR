@@ -520,6 +520,22 @@ bool GameLens(float& fovV, float& hOverW) {
 unsigned EyeCamerasLastFrame() { return g_eyeCamsLast.load(); }
 unsigned CameraThread() { return g_camThread.load(); }
 
+bool MainCameraDepth(float& a, float& e) {
+    AcquireSRWLockShared(&g_mainLock);
+    const float* rec = g_haveMainLast ? g_mainRecLast : nullptr;
+    ReleaseSRWLockShared(&g_mainLock);
+    if (!rec) return false;
+    float m11 = 0;
+    __try {
+        a = rec[0x100 / 4 + 10];
+        e = rec[0x100 / 4 + 14];
+        m11 = rec[0x100 / 4 + 11];
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    return m11 > 0.99f && m11 < 1.01f && a > 0.9f && a < 1.5f && e < -1e-5f && e > -100.0f;
+}
+
 bool MainCameraLens(float& fovV, float& hOverW) {
     AcquireSRWLockShared(&g_mainLock);
     const float* rec = g_haveMainLast ? g_mainRecLast : nullptr;

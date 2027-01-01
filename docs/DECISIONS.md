@@ -175,3 +175,9 @@ Version 0.9.0. Published 2026-12-23 as a pre-release (tag v0.9.0) at the user's 
 ### D-027 — Running on the Steam Frame itself: measure first
 Date: 2026-12-31  Stage: after 10
 User asked for a Steam Frame native version, as fast as possible. Chose: run the Windows game on the headset through Proton and FEX, in steps F0-F4 (docs/STANDALONE_FRAME.md). Rejected: a real ARM version of the game, there is no source code. First the plain game on the headset (F0), because its speed decides whether the rest is worth building.
+
+### D-028 — Steam Frame itself: the second eye made from depth
+Date: 2027-01-01  Stage: 2
+Chose: vr.second_eye = from_depth on the headset, asked and agreed ("Yes"). Default stays "drawn"; the PC version is unchanged.
+Rejected: replaying the draw calls for the second eye (exact, but saves only part of the processor work, and large).
+Cost: a reprojection-type picture for one eye: faults beside near things, and on see-through things. Evidence in STANDALONE_FRAME.md.

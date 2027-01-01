@@ -24,6 +24,7 @@ bool TargetWorld(float out[16]);
 // The main camera's lens, from its projection matrix at record +0x100:
 // vertical FOV in radians and picture height/width. False if not readable.
 bool MainCameraLens(float& fovV, float& hOverW);
+bool MainCameraDepth(float& a, float& e);  // stored depth = a + e / distance
 // The main record's own lens (before the headset's): +0x340 / +0x348.
 bool GameLens(float& fovV, float& hOverW);
 bool UsedLens(float& fovV, float& hOverW);  // the main camera's lens as last drawn

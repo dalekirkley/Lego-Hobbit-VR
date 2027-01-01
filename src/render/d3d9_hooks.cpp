@@ -32,6 +32,7 @@
 #include "diagnostics/mem_scan.h"
 #include "diagnostics/log.h"
 #include "input/xinput_hook.h"
+#include "render/second_eye.h"
 #include "render/camera_hook.h"
 #include "render/ex_pools.h"
 #include "input/cutscene_ff.h"
@@ -377,6 +378,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     if (cfg->GetBool("dev.burst_capture")) lhobvr::frame_grab::Burst(dev);
     lhobvr::frame_grab::OnPresent(dev);  // before the marker: a clean picture of the game
     lhobvr::xr_bridge::OnPresent(dev);   // this frame's picture -> the headset (before the marker)
+    lhobvr::second_eye::OnPresent(lhobvr::tabletop::FramePairInOne());
     lhobvr::hud_panel::OnPresent();      // hand the HUD picture of a published pair to the headset program
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     lhobvr::frame_grab::OnPresent(dev, true);

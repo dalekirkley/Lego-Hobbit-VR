@@ -15,6 +15,7 @@
 namespace lhobvr::tabletop {
 
 int FrameEye();
+bool FramePairInOne();  // vr.second_eye = from_depth: that eye's picture makes the whole pair
 bool MovieActive();  // cutscene.screen_3d: the game is drawing 3D movie frames for the flat screen
 unsigned ViewGeneration();  // BUG-019: +1 each time the eye camera for the next frame is set
 unsigned LastReplaceGeneration();  // generation the last Replace() used  // eye (0 left, 1 right) the game is drawing now; -1 flat / not in the headset view

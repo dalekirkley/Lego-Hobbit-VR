@@ -40,6 +40,7 @@
 #include "core/config.h"
 #include "diagnostics/log.h"
 #include "diagnostics/watch.h"
+#include "render/second_eye.h"
 #include "render/tabletop.h"
 
 
@@ -225,7 +226,7 @@ Hud Classify() {
         for (int i = 0; i < g_hudVSCount && !hud; ++i) hud = g_hudVS[i] == g_curVS;  // Harry Potter's rule
     if (!hud) return Hud::NotHud;
     if (!g_flag) return Hud::NotHud;
-    const int eye = tabletop::FrameEye();
+    const int eye = tabletop::FramePairInOne() ? 0 : tabletop::FrameEye();
     if (eye < 0) return Hud::NotHud;  // flat screen: the HUD stays in the picture
     if (eye == 0) return Hud::Draw;
     return g_rightScratch && g_scratch ? Hud::Scratch : Hud::Skip;
@@ -441,6 +442,13 @@ void DumpAll(const char* kind, UINT prims) {
               g_allIdx, vp[0], vp[1], vp[2], vp[3], vp[4], vp[5], vp[6], vp[7], vp[8], vp[9], vp[10], vp[11], vp[12], vp[13], vp[14], vp[15], vp[16], vp[17], vp[18], vp[20],
               vp[21], vp[22], vp[24], vp[25], vp[26], vp[28], vp[29], vp[30], vp[32], vp[33], vp[34]);
     }
+    DWORD zOn = 0, zWrite = 0, zFunc = 0, colour = 0, sten = 0;
+    IDirect3DSurface9* ds = nullptr;
+    g_dev->GetRenderState(D3DRS_ZENABLE, &zOn), g_dev->GetRenderState(D3DRS_ZWRITEENABLE, &zWrite), g_dev->GetRenderState(D3DRS_ZFUNC, &zFunc);
+    g_dev->GetRenderState(D3DRS_COLORWRITEENABLE, &colour), g_dev->GetRenderState(D3DRS_STENCILENABLE, &sten), g_dev->GetDepthStencilSurface(&ds);
+    LOG_I("all_depth: #%d%s ds %03X test %lu write %lu func %lu colour %lx stencil %lu", g_allIdx, g_afterFilter ? " after" : "",
+          static_cast<unsigned>(reinterpret_cast<uintptr_t>(ds) & 0xFFF), zOn, zWrite, zFunc, colour, sten);
+    if (ds) ds->Release();
     LOG_I("all_draw: #%d %s %u rt %03X vs%d w [%.4f %.4f %.4f %.3g | %.4f %.4f %.4f %.3g | %.4f %.4f %.4f %.3g | %.4f %.4f %.4f %.3g]", g_allIdx, kind, prims,
           static_cast<unsigned>(reinterpret_cast<uintptr_t>(g_gameRT0) & 0xFFF), g_vsIds.count(g_curVS) ? g_vsIds[g_curVS] : 0, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8],
           w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
@@ -526,6 +534,8 @@ HRESULT Route(const char* kind, UINT prims, F draw) {
             if (reflections::Hidden() || player_marker::Hidden(g_dev)) return D3D_OK;
             if (g_curVS) g_afterFilter ? target_ring::BeforeFinalFilter(g_dev) : target_ring::BeforeSceneDraw(g_dev);
             reflections::BeforeDraw(g_dev);
+            second_eye::BeforeDraw(g_dev);
+            if (g_afterFilter) second_eye::BeforeFinalFilter(g_dev);
             return draw();
         case Hud::Skip:
             ++g_skipped;
@@ -579,12 +589,13 @@ HRESULT STDMETHODCALLTYPE HCreatePS(IDirect3DDevice9* d, const DWORD* code, IDir
     const DWORD* use = reflections::Rewrite(code, buf);
     HRESULT hr = g_createPS(d, use, ps);
     if (FAILED(hr) && use != code) use = code, hr = g_createPS(d, code, ps);
-    if (SUCCEEDED(hr) && ps) reflections::NotePixelShader(code, *ps, use != code), player_marker::NotePixelShader(code, *ps);
+    if (SUCCEEDED(hr) && ps) reflections::NotePixelShader(code, *ps, use != code), player_marker::NotePixelShader(code, *ps), second_eye::NotePixelShader(code, *ps);
     return hr;
 }
 HRESULT STDMETHODCALLTYPE HSetPS(IDirect3DDevice9* d, IDirect3DPixelShader9* ps) {
     reflections::SetPixelShader(ps);
     player_marker::SetPixelShader(ps);
+    second_eye::OnSetPixelShader(ps);
     return g_setPS(d, ps);
 }
 HRESULT STDMETHODCALLTYPE HSetRT(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9* s) {
@@ -631,6 +642,8 @@ HRESULT STDMETHODCALLTYPE HClear(IDirect3DDevice9* d, DWORD n, const D3DRECT* r,
               n && r ? r->x1 : 0, n && r ? r->y1 : 0, n && r ? r->x2 : 0, n && r ? r->y2 : 0, on, sc.left, sc.top, sc.right, sc.bottom,
               g_gameVP.X, g_gameVP.Y, g_gameVP.Width, g_gameVP.Height);
     }
+    if (g_allDump == 2) LOG_I("all_clear: before #%d%s flags %lx z %g rects %lu%s", g_allIdx + 1, g_afterFilter ? " after" : "", f, z, n, second_eye::WantsDepth(d, f) ? " - depth taken here" : "");
+    if (second_eye::WantsDepth(d, f)) EndRedirect(), second_eye::TakeDepth(d);
     return g_clear(d, n, r, f, c, z, st);
 }
 // developer check (dev.fake_cinema_bars): draw the game's two cinema bars during
@@ -858,10 +871,12 @@ void OnPresent() {
     g_share->panelWidth = static_cast<float>(cfg->GetFloat("hud.panel_width"));
     g_share->drop = static_cast<float>(cfg->GetFloat("hud.panel_drop"));
     const int eye = tabletop::FrameEye();  // the eye of the frame just finished
-    if (eye == 0) {
+    const bool pairInOne = tabletop::FramePairInOne();
+    if (eye == 0 || pairInOne) {
         if (g_captured) g_dumpDraws = 0;
         if (g_captured) g_pending = true, g_pendingBuf = g_write;
-    } else if (eye == 1) {
+    }
+    if (eye == 1 || pairInOne) {
         // xr_bridge has just published this pair, waiting for the GPU: the
         // left eye's HUD picture is finished too
         if (g_pending) {
@@ -871,7 +886,7 @@ void OnPresent() {
         }
         g_share->visible = g_pending && g_show ? 1 : 0;
         g_pending = false;
-    } else {
+    } else if (eye != 0) {
         g_share->visible = 0;
         g_pending = false;
     }

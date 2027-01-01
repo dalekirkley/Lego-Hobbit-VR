@@ -33,6 +33,8 @@ struct EyeTarget {
     int eye = 0;              // 0 left, 1 right
     bool movie = false;       // stereo pair for the flat screen (cutscene.screen_3d), not for the headset view
     bool second = false;      // second eye of its pair
+    bool pairInOne = false;   // vr.second_eye = from_depth: no second eye comes, the mod makes it
+    float otherPos[3] = {};   // the other eye's place
     float pos[3] = {};        // OpenXR pose of that eye (metres, right-handed)
     float quat[4] = {0, 0, 0, 1};
     float fov[4] = {};        // left, right, up, down (radians)

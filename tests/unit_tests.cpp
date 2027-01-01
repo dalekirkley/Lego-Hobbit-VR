@@ -25,6 +25,7 @@
 #include "core/camp_scene.h"
 #include "render/cinema_bars.h"
 #include "core/map_travel.h"
+#include "core/shader_names.h"
 #include "core/shader_scan.h"
 #include "core/settle.h"
 #include "reserve_keeper.h"
@@ -535,6 +536,23 @@ int main() {
         }
         for (int j = 0; j < 3; ++j) CHECK(std::fabs(here[j] - hand[j]) < 2e-3f);
         CHECK(std::fabs(wrong[0] - hand[0]) > 0.9f && std::fabs(wrong[1] - hand[1]) > 0.25f);  // the fault: a unit aside, 0.3 lower
+    }
+
+    // vr.second_eye: which sampler holds the game's depth picture, read from the shader's own table
+    {
+        std::vector<uint32_t> ps = {0xFFFF0300, 0, 0x42415443, 28, 0, 0xFFFF0300, 1, 28, 0, 0};  // head: 1 entry at byte 28
+        const uint32_t entry[] = {48, 3 | 5u << 16, 1, 0, 0};                                    // name at 48, sampler, s5, 1 register
+        ps.insert(ps.end(), entry, entry + 5);
+        ps.resize(ps.size() + 5);
+        std::memcpy(&ps[3 + 48 / 4], "g_SceneDepthTex", 16);
+        ps[1] = 0x0000FFFE | static_cast<uint32_t>(ps.size() - 2) << 16;
+        ps.push_back(0x0000FFFF);
+        const auto names = shader_names::Read(ps.data());
+        CHECK(names.size() == 1);
+        CHECK(shader_names::SamplerOf(names, "g_SceneDepthTex") == 5);
+        CHECK(shader_names::SamplerOf(names, "g_NormalsTex") == -1);
+        const uint32_t none[] = {0xFFFF0300, 0x0000FFFF};
+        CHECK(shader_names::Read(none).empty());
     }
 
     // render.steady_reflections: the change to a mirroring pixel shader

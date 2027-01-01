@@ -1,4 +1,5 @@
 #include "render/tabletop.h"
+#include "render/second_eye.h"
 
 #include <windows.h>
 
@@ -69,6 +70,7 @@ bool g_osdAsked = false;
 float g_osdU = 0.5f, g_osdV = 0.4f;
 bool g_gameViewNow = false;
 std::atomic<int> g_frameEye{-1};  // FrameEye()
+std::atomic<bool> g_framePair{false};  // FramePairInOne()
 std::atomic<unsigned> g_viewGen{0}, g_lastReplaceGen{0};  // BUG-019 diagnostic
 
 
@@ -450,6 +452,13 @@ void OnPresent() {
     bool fadeSet = false;
     g_frameEye.store(g_active && eye.valid && eye.stereo ? eye.eye : -1);
     g_viewGen.fetch_add(1);
+    g_framePair.store(g_active && eye.valid && eye.stereo && eye.pairInOne);
+    if (g_framePair.load()) {  // where the other eye is, in the drawn eye's own axes and the game's measure
+        const table::Vec3 other = table::XrToLh(eye.otherPos[0], eye.otherPos[1], eye.otherPos[2]);
+        const table::Vec3 apart = table::Sub(other, table::XrToLh(eye.pos[0], eye.pos[1], eye.pos[2]));
+        const float worldScale = gameView ? static_cast<float>(cfg->GetFloat("play.world_scale")) : scale;
+        second_eye::SetOtherEye((apart.x * axes[0] + apart.y * axes[1] + apart.z * axes[2]) / worldScale, 1.0f / std::tan(eye.fov[1]));
+    }
     if (g_active && eye.valid && eye.stereo) {
         // vr.debug_same_eyes: both eyes from the head centre (no 3D) - diagnostic only
         const float* ep = live_config::Get()->GetBool("vr.debug_same_eyes") ? eye.headPos : eye.pos;
@@ -534,10 +543,12 @@ void OnPresent() {
                     table::LevelCamera(game, lev);
                     table::RelativeQuat(g_view, lev, q);
                 }
-                xr_bridge::SetEyeFade(eye.eye, true, q, gty / ghw, gty,
-                                      g_fadeSoft,
-                                      std::tan(eye.fov[1]), std::tan(eye.fov[2]),
-                                      windowFade ? g_fadeWindow : 0.0f, away, level, table::PitchOf(game));
+                for (int e = 0; e < 2; ++e)
+                    if (e == eye.eye || eye.pairInOne)
+                        xr_bridge::SetEyeFade(e, true, q, gty / ghw, gty,
+                                              g_fadeSoft,
+                                              std::tan(eye.fov[1]), std::tan(eye.fov[2]),
+                                              windowFade ? g_fadeWindow : 0.0f, away, level, table::PitchOf(game));
                 fadeSet = true;
                 static DWORD lastLog = 0;
                 if (time_scale::RealTicks() - lastLog > 10000) {
@@ -572,7 +583,7 @@ void OnPresent() {
     // Harry walk off at an angle - PLAYTEST-4j "drift")
     if (!fadeSet && eye.valid) {
         xr_bridge::SetEyeFade(eye.eye, false, nullptr, 0, 0, 0, 0, 0);
-        if (!eye.stereo) xr_bridge::SetEyeFade(1 - eye.eye, false, nullptr, 0, 0, 0, 0, 0);  // flat: both eyes share the picture
+        if (!eye.stereo || eye.pairInOne) xr_bridge::SetEyeFade(1 - eye.eye, false, nullptr, 0, 0, 0, 0, 0);  // flat: both eyes share the picture
     }
     g_haveYaws = g_active && haveGame && !gameView;
     g_turn = turn;
@@ -581,6 +592,7 @@ void OnPresent() {
 }
 
 int FrameEye() { return g_frameEye.load(); }
+bool FramePairInOne() { return g_framePair.load(); }
 bool MovieActive() {
     AcquireSRWLockShared(&g_lock);
     const bool m = g_movie;

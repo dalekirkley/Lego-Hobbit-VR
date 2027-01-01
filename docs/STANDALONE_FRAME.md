@@ -122,4 +122,19 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 | 1280x720 again, for comparison | 124-130 | 84-92 |
 
 - So full sharpness costs about 10-15%. The game's own processor work per picture stays the limit; each 3D pair needs it twice.
-- Next large saving, not started: draw the second eye without running the game a second time. Either replay the draw calls (exact, large, saves only part of the processor work) or make it from the first eye's picture and depth (one game picture per pair, so up to twice the pairs; faults at the edges of near things).
+
+### One game picture per pair: `vr.second_eye = from_depth` (built 2027-01-01, user said yes to the trade)
+- The game draws one eye. The mod makes the other from that picture and the game's own depth (INTZ texture `g_SceneDepthTex`, full size, stored depth = a + e / distance with a, e from the camera record at +0x100, [10] and [14]). Both eyes look exactly the same way here (turned 0.00 deg), so every surface only shifts sideways by 0.5 * scale * eye distance / distance.
+- The depth has to be read when the final filter starts: later the game stamps the minimap's outline into it, then wipes it for the interface. Read at the end of the frame it gave no shift at all (two equal pictures, which looked right by eye: only measuring showed it).
+- Places the drawn eye cannot see are filled with the mirrored background beside them (`dev.show_second_eye_gaps` shows them in pink). See-through things (glass, water, glow, smoke) get the depth of what is behind them. The 3D movie screen still uses two drawn pictures.
+- Check: shift left/right measured in patches, made against drawn by the game. PC: 186 places, median 0.11 px off, 90% within 0.26, none over 1.5. Headset: 129 places, median 0.15 px, 90% within 0.44, 2 over 1.5 (true shifts 1-60 px).
+- A crash while building it (endless recursion through the mod's own draw hook, twice on the PC, never on the headset) is fixed.
+
+| 2304x1728, low settings | Pairs a second standing | Walk end |
+|---|---|---|
+| both eyes drawn | 54-56 | 37 |
+| from_depth, run N1 | 72 (the headset's rate) | 67 |
+| from_depth, run N2 (right after N1, 95 C, recon on) | 72 | 66 |
+
+- Not known yet: how it looks worn, and the speed worn (SteamVR takes its share then; the worn test before gave 26-32 pairs).
+- The graphics chip now works 12.6-14 of 13.9 ms a picture at 903 MHz: it is now close to being the limit too, so vr.supersampling below 1 may now help.

@@ -614,6 +614,17 @@
       "label": "When sync is lost, write the timing of the last 32 pictures to the headset program's log (BUG-015; next start)",
       "stage": 2
     },
+    "vr.second_eye": {
+      "type": "enum",
+      "default": "drawn",
+      "values": [
+        "drawn",
+        "from_depth"
+      ],
+      "section": "VR",
+      "label": "Second eye: drawn = the game draws both eyes (standard, exact); from_depth = the game draws one eye and the mod makes the other from it and its depth (up to twice the frame rate, for the Steam Frame without a PC; small faults beside near things)",
+      "stage": 2
+    },
     "vr.publish_when_ready": {
       "type": "bool",
       "default": false,
@@ -1143,6 +1154,13 @@
       "section": "Rendering",
       "label": "Turn the aiming marks to face you (they are drawn facing the game's camera)",
       "stage": 2
+    },
+    "dev.show_second_eye_gaps": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "vr.second_eye = from_depth: show the places the drawn eye could not see in pink",
+      "stage": 10
     },
     "dev.fake_cinema_bars": {
       "type": "bool",

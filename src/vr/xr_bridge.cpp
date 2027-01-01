@@ -18,6 +18,7 @@
 #include "core/entry.h"
 #include "core/system_d3d9.h"
 #include "diagnostics/log.h"
+#include "render/second_eye.h"
 #include "render/ex_pools.h"
 // fear-vr's shared contract (MIT): identical layout in the 32- and 64-bit builds.
 #include "ipc_names.h"
@@ -69,6 +70,7 @@ struct FrameJob {
     int eye = 0;
     FearVrRenderRequest req{};
     float movie = 0.0f;  // > 0: 3D movie frame (cutscene.screen_3d), the host's crop
+    bool pairInOne = false;  // vr.second_eye = from_depth: this picture makes the whole pair
 };
 std::atomic<float> g_wantMovie{0.0f};
 float g_slotMovie[FEARVR_SLOTS_PER_EYE] = {};  // set before the pair's last eye is queued
@@ -738,7 +740,7 @@ bool PublishLate(bool wait) {
 // vr.d3d9ex: copy the back buffer into the slot texture(s) on the GPU; when
 // publishing, wait until the GPU has done it (and the frame before it), then
 // hand the pair to the host.
-bool DirectCapture(IDirect3DDevice9* game, int slot, int eye, bool both, bool publish, uint64_t frameId) {
+bool DirectCapture(IDirect3DDevice9* game, int slot, int eye, bool both, bool publish, uint64_t frameId, bool pairInOne = false) {
     IDirect3DSurface9* back = nullptr;
     if (FAILED(game->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
     D3DSURFACE_DESC d{};
@@ -760,6 +762,16 @@ bool DirectCapture(IDirect3DDevice9* game, int slot, int eye, bool both, bool pu
         }
         if (level) level->Release();
     }
+    if (ok && pairInOne) {
+        IDirect3DTexture9 *drawn = g_tex[eye][slot], *made = g_tex[1 - eye][slot];
+        if (!second_eye::Make(game, drawn, made)) {  // no depth in this picture: the same one for both eyes
+            IDirect3DSurface9* level = nullptr;
+            ok = SUCCEEDED(made->GetSurfaceLevel(0, &level)) && SUCCEEDED(game->StretchRect(back, nullptr, level, nullptr, D3DTEXF_NONE));
+            if (level) level->Release();
+        }
+    }
+    static const bool shots = live_config::Get()->GetBool("diagnostics.recon");
+    if (ok && shots && publish && !both) second_eye::Shot(game, g_tex[0][slot], g_tex[1][slot]);
     back->Release();
     QueryPerformanceCounter(&m);
     g_split[1] += QpcMs(a, m);
@@ -850,6 +862,7 @@ void SetNext(Kind kind, int eye, const FearVrRenderRequest& req, float movie = 0
     g_job.eye = eye;
     g_job.req = req;
     g_job.movie = movie;
+    g_job.pairInOne = false;
     EyeTarget t;
     if (kind != Kind::None) {
         t.valid = true;
@@ -857,6 +870,9 @@ void SetNext(Kind kind, int eye, const FearVrRenderRequest& req, float movie = 0
         t.eye = eye;
         t.movie = movie > 0.0f;
         t.second = t.stereo && eye != g_pairFirst;
+        t.pairInOne = g_job.pairInOne = t.stereo && !t.movie && !t.second && g_direct && second_eye::Usable();
+        const FearVrPose& o = req.eye[1 - eye].pose;
+        t.otherPos[0] = o.px, t.otherPos[1] = o.py, t.otherPos[2] = o.pz;
         const FearVrEyeView& v = req.eye[eye];
         t.pos[0] = v.pose.px, t.pos[1] = v.pose.py, t.pos[2] = v.pose.pz;
         t.quat[0] = v.pose.qx, t.quat[1] = v.pose.qy, t.quat[2] = v.pose.qz, t.quat[3] = v.pose.qw;
@@ -1135,7 +1151,17 @@ void OnPresent(IDirect3DDevice9* game) {
         hitch_probe::LastParts(g_eyeParts[e][0], g_eyeParts[e][1], g_eyeParts[e][2]);  // Harry Potter's frame parts
         g_eyeSlept[e] = g_lastSlept;
     }
-    if (job.kind == Kind::Stereo) {
+    if (job.kind == Kind::Stereo && job.pairInOne) {
+        const int slot = ClaimSlot();
+        if (slot >= 0) g_slotMovie[slot] = 0.0f;
+        // switched to the 3D movie screen while this was drawn: not a picture for the headset view
+        if (slot < 0 || g_wantMovie.load() > 0.0f || !DirectCapture(game, slot, job.eye, false, true, job.req.frameId, true)) {
+            ReleaseSlot(slot);
+            ++g_dropped;
+        }
+        finished = job.req.frameId;
+        if (g_wantStereo.load()) haveNext = NextRequest(job.req.frameId, nextReq);
+    } else if (job.kind == Kind::Stereo) {
         if (job.eye == g_pairFirst) {
             g_pairSlot = ClaimSlot();
             if (g_pairSlot >= 0) g_slotMovie[g_pairSlot] = job.movie;
@@ -1255,6 +1281,7 @@ void OnPresent(IDirect3DDevice9* game) {
 }
 
 void OnPreReset() {
+    second_eye::OnPreReset();
     Drain();
     ReleaseSlot(g_pairSlot);
     g_pairSlot = -1;
