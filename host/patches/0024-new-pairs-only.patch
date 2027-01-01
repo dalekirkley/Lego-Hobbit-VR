@@ -1,0 +1,109 @@
+--- a/src/host64/ipc_bridge.cpp
++++ b/src/host64/ipc_bridge.cpp
+@@ -385,6 +385,14 @@
+     return false;
+ }
+ 
++void IpcBridge::WaitFrameReady(std::uint32_t milliseconds) const noexcept {
++    if (frameReadyEvent_ == nullptr) {
++        Sleep(milliseconds);
++        return;
++    }
++    WaitForSingleObject(frameReadyEvent_, milliseconds);
++}
++
+ bool IpcBridge::ConsumeLatestPair() {
+     if (shared_ == nullptr || !gameConnected_ ||
+         (shared_->bridgeFlags & FEARVR_BF_ADAPTER_MATCH) == 0 ||
+--- a/src/host64/ipc_bridge.h
++++ b/src/host64/ipc_bridge.h
+@@ -44,6 +44,7 @@
+     bool ConsumeLatestPair();
+     // LEGO Hobbit VR (patch 0016): a finished pair of at least this frame is waiting
+     [[nodiscard]] bool PairReadyAtLeast(std::uint64_t minFrameId) const noexcept;
++    void WaitFrameReady(std::uint32_t milliseconds) const noexcept;  // patch 0024
+     // LEGO Hobbit VR (patch 0018): pairs older than the shown one are thrown away
+     void SetDropOldPairs(bool on) noexcept { dropOldPairs_ = on; }
+     std::uint64_t TakeOldPairs() noexcept { const auto n = oldPairs_; oldPairs_ = 0; return n; }
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -145,6 +145,10 @@
+             options.lossTrace = true;
+             continue;
+         }
++        if (argument == "--new-pairs-only") {  // LEGO Hobbit VR (patch 0024)
++            options.newPairsOnly = true;
++            continue;
++        }
+         if (argument == "--side-events") {  // LEGO Hobbit VR (patch 0023)
+             options.sideEvents = true;
+             continue;
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1418,7 +1418,7 @@
+                         sample.pose[eye] = locatedViews_[eye].pose;
+                         sample.fov[eye] = submittedFov[eye];
+                     }
+-                    if (options_.requestAfterSubmit) {  // patch 0015: published before xrEndFrame
++                    if (options_.requestAfterSubmit && !options_.newPairsOnly) {  // patch 0015: published before xrEndFrame
+                         deferredRequest_ = request;
+                         deferredRequestPending_ = true;
+                     } else {
+@@ -1429,7 +1429,28 @@
+                     // (bounded) instead of showing the old pair twice: a repeat
+                     // stalls the camera's motion and then jumps it.
+                     const std::uint64_t due = requestFrameId_ > 1 ? requestFrameId_ - 1 : 0;
+-                    if (options_.pairWaitUs != 0 && due != 0 && ipcBridge_->LatestFrameId() < due &&
++                    float movieCut = 0.0F;
++                    if (options_.newPairsOnly && nativeStereo && !ipcBridge_->MovieCrop(movieCut)) {
++                        // LEGO Hobbit VR (patch 0024): on a slow graphics chip the game
++                        // needs two headset frames per pair. Sending the old pair again
++                        // told SteamVR all was well, so its motion smoothing never
++                        // started. Wait for the new pair instead (sleeping; bounded).
++                        // After one that never came (loading), go on without waiting
++                        // until the game delivers again.
++                        const std::uint64_t have = ipcBridge_->LatestFrameId();
++                        if (have != 0 && due != 0 && have < due && have != gaveUpOnPair_) {
++                            const auto waitStart = SteadyClock::now();
++                            bool arrived = ipcBridge_->PairReadyAtLeast(have + 1);
++                            while (!arrived && MicrosecondsSince(waitStart) < 100000) {
++                                ipcBridge_->WaitFrameReady(2);
++                                arrived = ipcBridge_->PairReadyAtLeast(have + 1);
++                            }
++                            ++pairWaits_;
++                            pairWaitTotalUs_ += MicrosecondsSince(waitStart);
++                            if (arrived) ++pairWaitsArrived_;
++                            else gaveUpOnPair_ = have;
++                        }
++                    } else if (options_.pairWaitUs != 0 && due != 0 && ipcBridge_->LatestFrameId() < due &&
+                         ipcBridge_->LatestFrameId() != 0 && !ipcBridge_->PairReadyAtLeast(due)) {
+                         const auto waitStart = SteadyClock::now();
+                         bool arrived = false;
+@@ -1948,7 +1969,8 @@
+                             << " eye=" << width << "x" << height << " max="
+                             << configuration.maxImageRectWidth << "x" << configuration.maxImageRectHeight
+                             << " request_after_submit=" << (options_.requestAfterSubmit ? 1 : 0)
+-                            << " pair_wait_us=" << options_.pairWaitUs;
++                            << " pair_wait_us=" << options_.pairWaitUs
++                            << " new_pairs_only=" << (options_.newPairsOnly ? 1 : 0);
+                 logger_.Write("INFO", "lhobvr_eye_size", sizeMessage.str());
+                 WriteEyeSizeFile(configuration.recommendedImageRectWidth,
+                                  configuration.recommendedImageRectHeight, width, height);
+@@ -2641,6 +2663,7 @@
+         std::chrono::steady_clock::now()};
+     std::uint64_t reusedFrames_{0};
+     std::uint64_t pairWaits_{0}, pairWaitsArrived_{0}, pairWaitTotalUs_{0};  // patch 0016
++    std::uint64_t gaveUpOnPair_{0};  // patch 0024
+     // patch 0017
+     bool protected_{false};
+     lhobvr::ReserveKeeper reserveKeeper_;  // patch 0019
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -20,6 +20,7 @@
+     bool requestAfterSubmit{false};
+     // LEGO Hobbit VR (patch 0016, BUG-015): wait up to this long for the pair
+     // that is due before showing the previous one again (0 = never wait)
++    bool newPairsOnly{false};  // patch 0024
+     std::uint32_t pairWaitUs{0};
+     // LEGO Hobbit VR (patch 0017, BUG-015): run at high priority so the busy
+     // game cannot hold the frame loop up

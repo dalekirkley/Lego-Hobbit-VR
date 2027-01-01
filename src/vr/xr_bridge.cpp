@@ -276,12 +276,17 @@ bool LaunchHost() {
     // vr.pair_wait_ms (BUG-015): the headset program waits this long for a pair
     // that is a moment late, instead of showing the previous pair again
     const int pairWaitUs = static_cast<int>(live_config::Get()->GetFloat("vr.pair_wait_ms") * 1000.0 + 0.5);
-    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f%ls%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
+    // vr.steamvr_fills_in (standalone Steam Frame): send only new pairs, so SteamVR
+    // sees the real speed and its motion smoothing can make the pictures between.
+    // vr.recover_reserve looks for a frame loop that waits too long: off with it.
+    const bool fillIn = live_config::Get()->GetBool("vr.steamvr_fills_in");
+    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f%ls%ls%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
              exe.c_str(), static_cast<unsigned long long>(g_session), ss, late ? L" --request-after-submit" : L"",
+             fillIn ? L" --new-pairs-only" : L"",
              live_config::Get()->GetBool("vr.side_events") ? L" --side-events" : L"",
              live_config::Get()->GetBool("vr.protect_host") ? L" --protect-frame-loop" : L"",
              live_config::Get()->GetBool("vr.drop_old_pairs") ? L" --drop-old-pairs" : L"",
-             live_config::Get()->GetBool("vr.recover_reserve") ? L" --recover-reserve" : L"",
+             live_config::Get()->GetBool("vr.recover_reserve") && !fillIn ? L" --recover-reserve" : L"",
              live_config::Get()->GetBool("dev.reserve_test") ? L" --reserve-test" : L"",
              live_config::Get()->GetBool("vr.fine_timer") ? L" --fine-timer" : L"",
              live_config::Get()->GetBool("vr.loss_trace") ? L" --loss-trace" : L"", pairWaitUs, logs.c_str());
@@ -899,6 +904,15 @@ void SetNext(Kind kind, int eye, const FearVrRenderRequest& req, float movie = 0
 bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
     if (!ReadRequest(out)) return false;
     if (out.frameId != finishedId) return true;
+    // vr.publish_when_ready: nothing is drawn while we wait here, so hand the
+    // finished pair over from here (the headset program may be waiting for it)
+    while (g_late.on && !PublishLate(false)) {
+        WaitForSingleObject(g_requestEvent, 1);
+        if (!ReadRequest(out)) return false;
+        if (out.frameId != finishedId) return true;
+    }
+    // vr.steamvr_fills_in: SteamVR may ask for a picture only every 28 ms or more
+    const DWORD limit = live_config::Get()->GetBool("vr.steamvr_fills_in") ? 60 : kRequestWaitMs;
     if (FakeHeadset()) {  // wait for the next made-up headset frame, like the real one
         const DWORD t0 = time_scale::RealTicks();
         const DWORD nap = live_config::Get()->GetBool("vr.request_wait_sleeps") ? 1 : 0;
@@ -914,7 +928,7 @@ bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
         // frame with no headset moment, and the game clock ran ~7 ms ahead for it:
         // the camera's extra step 1-2 times a second. Keep waiting (same 20 ms limit).
         const DWORD start = time_scale::RealTicks();
-        const DWORD w = WaitForSingleObject(g_requestEvent, kRequestWaitMs);
+        const DWORD w = WaitForSingleObject(g_requestEvent, limit);
         ok = ReadRequest(out);
         if (!(ok && out.frameId != finishedId)) {
             if (w == WAIT_OBJECT_0) ++g_staleWakes;
@@ -922,9 +936,9 @@ bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
             // program signals with every new request). vr.request_wait_sleeps off =
             // the old busy loop, which kept a CPU core at 100% (BUG-015).
             const bool sleeps = live_config::Get()->GetBool("vr.request_wait_sleeps");
-            for (DWORD spent = time_scale::RealTicks() - start; spent < kRequestWaitMs;
+            for (DWORD spent = time_scale::RealTicks() - start; spent < limit;
                  spent = time_scale::RealTicks() - start) {
-                if (sleeps) WaitForSingleObject(g_requestEvent, kRequestWaitMs - spent);
+                if (sleeps) WaitForSingleObject(g_requestEvent, limit - spent);
                 else Sleep(0);
                 ok = ReadRequest(out);
                 if (ok && out.frameId != finishedId) break;
@@ -932,7 +946,7 @@ bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
             if (!(ok && out.frameId != finishedId)) ++g_waitTimeouts;
         }
     } else {
-        if (WaitForSingleObject(g_requestEvent, kRequestWaitMs) != WAIT_OBJECT_0) ++g_waitTimeouts;
+        if (WaitForSingleObject(g_requestEvent, limit) != WAIT_OBJECT_0) ++g_waitTimeouts;
         ok = ReadRequest(out);
     }
     QueryPerformanceCounter(&w1);

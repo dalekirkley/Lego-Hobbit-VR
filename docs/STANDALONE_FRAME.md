@@ -83,3 +83,25 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 - D against C: a quarter of the pixels, 5-11% faster. So the number of pixels is not the main limit. The "gpu" time is first to last work of a picture and includes waiting for the game to send the next piece, so it does not show a busy graphics chip.
 - One B run stood still at 75-82 instead of 110 and was also slower in the mod's own work: something else on the headset was busy, or heat (95 C in that run, 75-88 C in the others). Not explained.
 - Midnight: a test start came up at 00:11, after the script had put the player's settings back, and ran to the opening scene with the real profile. No save written. bench.sh now waits for and closes a late start.
+
+### What limits it, 2027-01-01 (one run each, standing / last 5 s of the walk)
+| Run | Standing | Walk end |
+|---|---|---|
+| E B + the game's drawing thread on | 115 | 75 |
+| F C at 2560x1440 | 81-96 | 70 |
+| G C + drawing thread on | 130 | 86 |
+| H C + shadows 0 | 126 | 85 |
+| I C + steamvr_fills_in (stand-in headset, so the new waiting itself was not exercised) | 128 | 88 |
+
+- Busiest threads in B-like and C-like runs: the game's main thread 91-95% of a core, DXVK's command thread 64-88%. The processor work per picture is the main limit at 1280x720; no free core helps it.
+- The drawing thread gives no clear gain and would break the eye order (D-008): dropped. Shadows off gives nothing over shadows 1.
+- Four times the pixels costs 20-35% of the speed. A sharper picture is affordable, not free.
+- So foveated rendering (fewer pixels at the edges) can win back only part of that; it does not touch the processor work.
+
+### Motion Smoothing (user's tip, 2027-01-01)
+- The headset has hardware motion estimation (vrcompositor: InitCVPOpticalFlow) and steamvr.motionSmoothing is on; the user has it on for this game too (steam.app.285160 motionSmoothingOverride 1).
+- Last night it did next to nothing: our headset program sent the old pair again whenever no new one was ready, 72 times a second, so SteamVR saw no shortage (9251 presents, 49 reprojected).
+- New, off by default: `vr.steamvr_fills_in` (host patch 0024, `--new-pairs-only`): in 3D, wait for the new pair (up to 100 ms, sleeping) and send only that. `vr.recover_reserve` is off with it. Hypothesis: SteamVR then runs the game at 36 and makes every second picture. Valve's page does not say when smoothing starts, so the worn test decides.
+- Look for in the worn session: vrcompositor.txt "reprojected" count, host log pair_waits/reused, lhobvr.log pairs a second.
+- Set on the headset for that test: both new settings, edge smoothing off, and in the game's pcconfig SSAO, lens filter, water distortion, ring effect, bloom, edge smoothing off, shadows 1, shaders 1. The files as they were: ~/lhobvr/before-speed-test.
+- Later: XR_EXT_frame_synthesis (depth + motion) is what Valve recommends; needs the game's depth picture.
