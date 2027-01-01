@@ -50,3 +50,21 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
   - Opening scenes at 1280x720, no eye pictures sent yet: 134-163 pictures a second, 6.1-7.5 ms each, graphics chip 6.1-7.8 ms. So probably the graphics chip is the limit here, not the processor as guessed. Caution: the two times are nearly equal in every line, so the graphics time may include waiting; check with a second picture size. In the level: not measured.
   - Settings for this test: the player ini plus vr.render_resolution = game and diagnostics.gpu_time = true.
 - On the headset: the backup of saves, settings and the game folder list is in ~/lhobvr/backup-before-mod. To remove the mod there: delete d3d9.dll and lhobvr* from the game folder.
+
+- F1 in the level, 2026-12-31, worn by the user: "It was in 3D, it was smooth in that it didn't drop frames, but the fps was low". Log: 23-30 new pairs of pictures a second while the headset held 72. The game stood still about 8 ms per pair, waiting for the graphics chip before handing the pair over.
+
+## F2: making it faster (in progress)
+- `vr.publish_when_ready` (new, off by default, needs the D3D9Ex path): the game draws on, and the pair is handed over once the graphics chip is done with it. Not yet seen in the headset.
+- `tools/frame/bench.sh`: a repeatable walk on the headset without wearing it (made-up headset requests, copied saves, real saves checked afterwards).
+- One run each at 1280x720, 2026-12-31, eye pictures a second (two make a 3D pair):
+
+| Run | Standing | End of the walk | Wait per pair |
+|---|---|---|---|
+| as before | 87 | 60 | 7.22 ms |
+| publish_when_ready | 109-112 | 78 | 0.00 ms |
+| publish_when_ready, SSAO, lens filter, water distortion, ring effect and edge smoothing off | 81-82 | 61 | 0.01 ms |
+
+- Read with care: the third run had less to draw and was still slower than the second, for a reason not known. So two runs can differ by about 25% for reasons other than the setting, as much as the gain itself. That the wait is gone is certain (measured directly); the size of the gain is not. Needs repeats.
+- The low-settings and 640x360 runs never reached the level (script trouble, since changed). No result. bench.sh now also logs clock speeds and temperature, to explain differences between runs.
+- A second series (low, publish_when_ready again, 640x360, low again) was started and cut off when the headset dropped off the network at 00:01 on 2027-01-01.
+- After such a cut, check on the headset: the game closed, lhobvr.ini equal to lhobvr.ini.player, pcconfig and real saves unchanged.
