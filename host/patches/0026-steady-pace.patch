@@ -1,0 +1,153 @@
+--- a/src/host64/main.cpp
++++ b/src/host64/main.cpp
+@@ -154,6 +154,10 @@
+             options.maxFps = std::atoi(argv[index]);
+             continue;
+         }
++        if (argument == "--steady-pace") {  // LEGO Hobbit VR (patch 0026)
++            options.steadyPace = true;
++            continue;
++        }
+         if (argument == "--side-events") {  // LEGO Hobbit VR (patch 0023)
+             options.sideEvents = true;
+             continue;
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1195,6 +1195,38 @@
+         }
+     }
+ 
++    // patch 0026: height / width of the game's picture; 9:16 when there is none yet
++    float PictureHeightToWidth() {
++        float shape = 0.5625F;
++        if (ID3D11ShaderResourceView* view = ipcBridge_ ? ipcBridge_->ImageView(FEARVR_EYE_LEFT) : nullptr) {
++            Microsoft::WRL::ComPtr<ID3D11Resource> resource;
++            Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
++            view->GetResource(&resource);
++            if (SUCCEEDED(resource.As(&texture))) {
++                D3D11_TEXTURE2D_DESC desc{};
++                texture->GetDesc(&desc);
++                if (desc.Width != 0) shape = static_cast<float>(desc.Height) / static_cast<float>(desc.Width);
++                if (desc.Width != shapeW_ || desc.Height != shapeH_) {
++                    shapeW_ = desc.Width, shapeH_ = desc.Height;
++                    logger_.Write("INFO", "lhobvr_screen_shape", "picture " + std::to_string(desc.Width) + "x" + std::to_string(desc.Height));
++                }
++            }
++        }
++        return shape < 0.4F ? 0.4F : shape > 1.0F ? 1.0F : shape;
++    }
++
++    // patch 0026: how long the pair for this request took, once it is there
++    bool NotePairWork(std::uint64_t id) {
++        if (id == 0 || id == pairWorkId_) return true;
++        if (!ipcBridge_->PairReadyAtLeast(id) && ipcBridge_->LatestFrameId() < id) return false;
++        pairWorkId_ = id;
++        pairWorkUs_ = static_cast<double>(MicrosecondsSince(requestStart_[id % 8]));
++        pairWorkTotalUs_ += pairWorkUs_;
++        if (pairWorkUs_ > pairWorkMaxUs_) pairWorkMaxUs_ = pairWorkUs_;
++        ++pairWorks_;
++        return true;
++    }
++
+     bool RenderFrame() {
+         if (options_.protectFrameLoop && !protected_) {
+             protected_ = true;
+@@ -1208,12 +1240,15 @@
+         NoteGap();  // patch 0023
+         if (plannedPause_.seconds > 0 && blackFrames_ == 0) DoPlannedPause();  // patch 0021
+         if (pacedPair_ && options_.maxFps > 0) {  // patch 0025: each pair the same number of refreshes
+-            const double holdUs = pairPace_.HoldUs(options_.maxFps, static_cast<double>(MicrosecondsSince(lastWaitReturn_)));
+-            if (holdUs > 500.0) {
+-                Sleep(static_cast<DWORD>(holdUs / 1000.0));
+-                ++pairHolds_;
++            const int n = pairPace_.RefreshesPerPair(options_.maxFps) + steadyPace_.Extra();
++            const auto left = [&] { return pairPace_.HoldUs(n, static_cast<double>(MicrosecondsSince(lastWaitReturn_))); };
++            if (left() > 500.0) ++pairHolds_;
++            while (left() > 500.0) {  // patch 0026: in small steps, to see when the next pair is ready
++                if (!NotePairWork(requestFrameId_)) ipcBridge_->WaitFrameReady(1);
++                else Sleep(1);
+             }
+         }
++        const bool pacedBefore = pacedPair_;
+         pacedPair_ = false;
+         XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
+         XrFrameState frameState{XR_TYPE_FRAME_STATE};
+@@ -1232,15 +1267,22 @@
+             if (pairPace_.PeriodUs() > 0.0) {
+                 const int n = static_cast<int>(stepUs / pairPace_.PeriodUs() + 0.5);
+                 ++refreshSteps_[n < 1 ? 0 : n > 4 ? 4 : n - 1];
++                if (pacedBefore && options_.steadyPace && options_.maxFps > 0) {  // patch 0026
++                    steadyPace_.Note(n, pairWorkUs_, pairPace_.RefreshesPerPair(options_.maxFps), pairPace_.PeriodUs());
++                }
++                pairWorkUs_ = 0.0;
+             }
+             if (++refreshStepFrames_ >= 300 && options_.newPairsOnly) {
+                 std::ostringstream text;
+                 text << "refresh=" << (pairPace_.PeriodUs() > 0.0 ? 1e6 / pairPace_.PeriodUs() : 0.0) << " aim=" << options_.maxFps
+                      << " refreshes_per_pair=" << pairPace_.RefreshesPerPair(options_.maxFps) << " shown_for_1_2_3_4_more=" << refreshSteps_[0] << "/"
+-                     << refreshSteps_[1] << "/" << refreshSteps_[2] << "/" << refreshSteps_[3] << "/" << refreshSteps_[4] << " held=" << pairHolds_;
++                     << refreshSteps_[1] << "/" << refreshSteps_[2] << "/" << refreshSteps_[3] << "/" << refreshSteps_[4] << " held=" << pairHolds_
++                     << " now_per_pair=" << pairPace_.RefreshesPerPair(options_.maxFps) + steadyPace_.Extra()
++                     << " work_avg_us=" << (pairWorks_ ? static_cast<long long>(pairWorkTotalUs_ / pairWorks_) : 0LL) << " work_max_us=" << static_cast<long long>(pairWorkMaxUs_);
+                 logger_.Write("INFO", "lhobvr_pair_pace", text.str());
+                 for (auto& c : refreshSteps_) c = 0;
+-                refreshStepFrames_ = pairHolds_ = 0;
++                refreshStepFrames_ = pairHolds_ = pairWorks_ = 0;
++                pairWorkTotalUs_ = pairWorkMaxUs_ = 0.0;
+             }
+         }
+ 
+@@ -1420,6 +1462,10 @@
+                     if (appSpaceFloorRelative_) {
+                         request.flags |= FEARVR_RF_FLOOR_SPACE;
+                     }
++                    if (pairPace_.PeriodUs() > 0.0) {  // patch 0026: the refresh rate, for the game's clock
++                        request.flags |= static_cast<std::uint32_t>(1e6 / pairPace_.PeriodUs() + 0.5) << 24;
++                    }
++                    requestStart_[requestFrameId_ % 8] = SteadyClock::now();
+                     for (std::uint32_t eye = 0;
+                          eye < FEARVR_EYE_COUNT; ++eye) {
+                         const XrPosef& pose = locatedViews_[eye].pose;
+@@ -1479,6 +1525,7 @@
+                             if (arrived) ++pairWaitsArrived_;
+                             else gaveUpOnPair_ = have;
+                         }
++                        NotePairWork(due);  // patch 0026
+                     } else if (options_.pairWaitUs != 0 && due != 0 && ipcBridge_->LatestFrameId() < due &&
+                         ipcBridge_->LatestFrameId() != 0 && !ipcBridge_->PairReadyAtLeast(due)) {
+                         const auto waitStart = SteadyClock::now();
+@@ -1715,9 +1762,9 @@
+                     quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+                     quad.subImage = projectionViews_[
+                         FEARVR_EYE_LEFT].subImage;
+-                    // LEGO Hobbit VR: the game's picture is 16:9 (cutscenes,
+-                    // menus); show it at that shape, same width as before.
+-                    quad.size = {2.4F, 1.35F};
++                    // LEGO Hobbit VR: the game's picture (cutscenes, menus) at its own
++                    // shape, always the same width: 16:9, or 4:3 (patch 0026).
++                    quad.size = {2.4F, 2.4F * PictureHeightToWidth()};
+                     layers[0] =
+                         reinterpret_cast<
+                             const XrCompositionLayerBaseHeader*>(
+@@ -2695,6 +2742,11 @@
+     std::uint64_t gaveUpOnPair_{0};  // patch 0024
+     lhobvr::PairPace pairPace_;  // patch 0025
+     bool pacedPair_{false};
++    lhobvr::SteadyPace steadyPace_;  // patch 0026
++    SteadyClock::time_point requestStart_[8]{};
++    std::uint64_t pairWorkId_{0};
++    double pairWorkUs_{0.0}, pairWorkTotalUs_{0.0}, pairWorkMaxUs_{0.0};
++    unsigned pairWorks_{0}, shapeW_{0}, shapeH_{0};
+     SteadyClock::time_point lastWaitReturn_{};
+     XrTime lastDisplayTime_{0};
+     unsigned refreshSteps_[5]{}, refreshStepFrames_{0}, pairHolds_{0};
+--- a/src/host64/openxr_host.h
++++ b/src/host64/openxr_host.h
+@@ -21,6 +21,7 @@
+     // LEGO Hobbit VR (patch 0016, BUG-015): wait up to this long for the pair
+     // that is due before showing the previous one again (0 = never wait)
+     bool newPairsOnly{false};  // patch 0024
++    bool steadyPace{false};  // patch 0026: an even lower speed instead of two in turns
+     int maxFps{0};  // patch 0025: 3D pairs a second to aim for; 0 = as many as come
+     std::uint32_t pairWaitUs{0};
+     // LEGO Hobbit VR (patch 0017, BUG-015): run at high priority so the busy

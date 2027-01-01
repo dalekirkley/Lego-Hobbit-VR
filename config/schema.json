@@ -554,6 +554,13 @@
       "label": "Pretend headset only: pictures a second it asks for",
       "stage": 2
     },
+    "dev.fake_pulse": {
+      "type": "bool",
+      "default": false,
+      "section": "Developer",
+      "label": "Pretend headset only: show pictures for two refreshes during half a second, then for three, and so on",
+      "stage": 2
+    },
     "dev.fake_request_late_ms": {
       "type": "float",
       "default": 0,
@@ -655,6 +662,20 @@
       "max": 144,
       "section": "VR",
       "label": "With vr.steamvr_fills_in: 3D pictures a second to aim for, so that each is shown equally long (60 on a 120 Hz headset = every second refresh; 0 = as many as possible; next start)",
+      "stage": 2
+    },
+    "vr.steady_fps": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "With vr.max_fps: where that speed can't be kept, show every picture one screen refresh longer instead of changing back and forth (next start)",
+      "stage": 2
+    },
+    "vr.pair_clock": {
+      "type": "bool",
+      "default": true,
+      "section": "VR",
+      "label": "With vr.steamvr_fills_in, in 3D: the game moves on by exactly the time each picture is shown, so movement keeps its speed when the frame rate changes",
       "stage": 2
     },
     "vr.side_events": {

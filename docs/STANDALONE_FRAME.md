@@ -153,3 +153,12 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 | 0.8 (1840x1376), pretended at 120 Hz | 107-109 | 81 |
 
 - Set for the user: vr.supersampling 0.8, vr.max_fps 60. `tools/frame/watch_worn.sh` records chip speeds and busy threads during the next worn session.
+
+### Worn test 4, 2027-01-01 12:46-12:50 (0.8 size, vr.max_fps 60, 120 Hz), and what followed
+- User: fringes fine; the speed pulses (half a second fine, then half a second faster); intro etc. squashed.
+- Pulse, two causes. (1) Busy places: pairs shown for 2 and 3 refreshes in turns (60/40). (2) The game clock used the average picture time of the last ~20 pictures, so after each change the game ran too fast or too slow until the average caught up. Measured in the session's motion recording: game time / shown time 0.77-1.43 (5%-95%), 46% of the pictures more than 15% off.
+- `vr.pair_clock`: the game moves on by whole refreshes between the headset's requests. PC, pretended 120 Hz headset changing between 2 and 3 refreshes every half second (`dev.fake_pulse`): 0.99-1.00, 0% off; old clock in the same run 0.68-1.22, 49% off.
+- `vr.steady_fps` (host patch 0026): where 60 can't be kept every pair is shown one refresh longer (40), back to 60 once the work has fitted for ~100 pairs; a failed return doubles the next wait. Unit tested only; lhobvr_pair_pace logs now_per_pair and the work time.
+- Squashed: the 4:3 picture was put on a screen fixed at 16:9. The game draws everything in the right shape in 4:3 (with bars), so the screen now takes the picture's shape, same width (patch 0026, log lhobvr_screen_shape). Not seen in a headset yet.
+- Direct3D 9 runs the processor in low-precision mode: doubles holding absolute times get rounded (up to tens of ms on a PC that has been on for days). Absolute times must stay whole numbers. The pretend headset had this fault, which halved its speed on the PC.
+- Don't run the PC game and the headset game at the same time: Steam on the headset then asks a question about cloud saves and holds the start. The speed tests R1-R3 (smaller picture, no shadows) did not run because of it.

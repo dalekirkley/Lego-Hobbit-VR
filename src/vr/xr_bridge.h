@@ -45,6 +45,7 @@ struct EyeTarget {
     // the shortest step the next frame can take. 0 = unknown.
     uint64_t displayNs = 0;
     uint64_t minNextNs = 0;
+    bool pairClock = false;   // vr.pair_clock: game time follows displayNs, whatever vr.headset_clock says
 };
 EyeTarget NextEye();
 

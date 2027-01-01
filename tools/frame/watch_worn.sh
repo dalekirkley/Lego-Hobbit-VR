@@ -1,8 +1,8 @@
 #!/bin/bash
 # While the game is really played on the headset: every 5 s the chip speeds, the heat and
 # the busiest threads of the whole headset -> ~/lhobvr/worn-load.txt. Ends with the game,
-# or after 6 hours without one. Start: nohup ./watch_worn.sh > /dev/null 2>&1 &
-cd ~/lhobvr; G=/sys/class/devfreq/3d00000.gpu; seen=; end=$((SECONDS + 21600))
+# or after 24 hours without one. Start: nohup ./watch_worn.sh > /dev/null 2>&1 &
+cd ~/lhobvr; G=/sys/class/devfreq/3d00000.gpu; seen=; end=$((SECONDS + 86400))
 while [ $SECONDS -lt $end ]; do
   if pgrep -f '^[A-Z]:.*LEGOHobbit.exe' > /dev/null; then
     [ -z "$seen" ] && { seen=1; : > worn-load.txt; }

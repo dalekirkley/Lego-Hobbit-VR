@@ -447,7 +447,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     }
     {   // vr.headset_clock: game time follows the headset's display times
         const lhobvr::xr_bridge::EyeTarget nx = lhobvr::xr_bridge::NextEye();
-        const bool on = cfg->GetBool("vr.headset_clock") && nx.valid;
+        const bool on = (cfg->GetBool("vr.headset_clock") || nx.pairClock) && nx.valid;
         lhobvr::time_scale::SetNextDisplay(on ? nx.displayNs : 0, on ? nx.minNextNs : 0);
     }
     {   // diagnostics.motion_trace (BUG-015): one row per picture while the character moves
@@ -487,9 +487,12 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
                     const lhobvr::xr_bridge::EyeTarget nx = lhobvr::xr_bridge::NextEye();
                     const float qx = nx.quat[0], qy = nx.quat[1], qz = nx.quat[2], qw = nx.quat[3];
                     const float hfx = -2.0f * (qx * qz + qw * qy), hfz = -(1.0f - 2.0f * (qx * qx + qy * qy));
-                    fprintf(s_f, "%.3f,%d,%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%d,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f,%.6f,%.5f,%.5f,%.5f,%.6f,%.6f\n",
-                            p1.QuadPart * 1000.0 / qpf.QuadPart, s_cur.eye, s_cur.stereo ? 1 : 0, s_cur.second ? 1 : 0,
-                            s_cur.displayNs / 1e6, f ? g * 1000.0 / f : 0.0, cam[12], cam[13], cam[14], chr[0], chr[1], chr[2],
+                    static const int64_t s_from = p1.QuadPart;  // whole numbers: see FakeTick in xr_bridge.cpp
+                    const int64_t us = (p1.QuadPart - s_from) * 1000000 / qpf.QuadPart;
+                    const uint64_t dus = s_cur.displayNs / 1000;
+                    fprintf(s_f, "%lld.%03lld,%d,%d,%d,%llu.%03llu,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%d,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f,%.6f,%.5f,%.5f,%.5f,%.6f,%.6f\n",
+                            us / 1000, us % 1000, s_cur.eye, s_cur.stereo ? 1 : 0, s_cur.second ? 1 : 0,
+                            dus / 1000, dus % 1000, f ? g * 1000.0 / f : 0.0, cam[12], cam[13], cam[14], chr[0], chr[1], chr[2],
                             si.byDisplay ? 1 : 0, si.dispStepMs, si.stepMs, si.clamped ? 1 : 0, si.aheadMs, si.applied,
                             si.dispNs / 1e6, si.lastDispNs / 1e6, std::atan2(cam[8], cam[10]), v[12], v[13], v[14],
                             std::atan2(v[8], v[10]), std::atan2(hfx, hfz));

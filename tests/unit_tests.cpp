@@ -308,19 +308,37 @@ int main() {
     // vr.max_fps: which refreshes show a new pair
     {
         lhobvr::PairPace p;
-        CHECK(p.RefreshesPerPair(60) == 1 && p.HoldUs(60, 0.0) == 0.0);  // rate not known yet
+        CHECK(p.RefreshesPerPair(60) == 1 && p.HoldUs(1, 0.0) == 0.0);  // rate not known yet
         p.NotePeriod(1e6 / 120.0);
         CHECK(p.RefreshesPerPair(60) == 2 && p.RefreshesPerPair(0) == 1 && p.RefreshesPerPair(40) == 3);
-        CHECK(std::fabs(p.HoldUs(60, 2000.0) - 10500.0) < 1.0);  // 1.5 refreshes after the last one, 2 ms gone
-        CHECK(p.HoldUs(60, 13000.0) == 0.0);                     // already late: no more waiting
+        CHECK(std::fabs(p.HoldUs(2, 2000.0) - 10500.0) < 1.0);  // 1.5 refreshes after the last one, 2 ms gone
+        CHECK(p.HoldUs(2, 13000.0) == 0.0);                     // already late: no more waiting
         p.NotePeriod(1e6 / 60.0);                                // SteamVR holding a slow program back
         CHECK(p.RefreshesPerPair(60) == 2);
         p.NotePeriod(1e6 / 72.0);                                // a new refresh rate
-        CHECK(p.RefreshesPerPair(60) == 1 && p.HoldUs(60, 0.0) == 0.0);
+        CHECK(p.RefreshesPerPair(60) == 1 && p.HoldUs(1, 0.0) == 0.0);
         p.NotePeriod(1e6 / 90.0);
         CHECK(p.RefreshesPerPair(60) == 1);
         p.NotePeriod(1e6 / 144.0);
         CHECK(p.RefreshesPerPair(60) == 2);
+    }
+
+    // vr.steady_fps: one even speed where the aimed one can't be kept
+    {
+        const double period = 1e6 / 120.0;
+        lhobvr::SteadyPace s;
+        for (int i = 0; i < 1000; ++i) s.Note(i % 10 == 0 ? 3 : 2, 14000.0, 2, period);
+        CHECK(s.Extra() == 0);  // a late one now and then changes nothing
+        int i = 0;
+        for (; i < 100 && s.Extra() == 0; ++i) s.Note(i % 2 ? 3 : 2, 19000.0, 2, period);
+        CHECK(s.Extra() == 1 && i < 40);  // the pulsing case: slower, but even, within a second
+        for (i = 0; i < 2000; ++i) s.Note(3, 19000.0, 2, period);
+        CHECK(s.Extra() == 1);  // and it stays there while the work doesn't fit
+        for (i = 0; i < 2000 && s.Extra() == 1; ++i) s.Note(3, 14000.0, 2, period);
+        CHECK(s.Extra() == 0 && i == 100);
+        for (i = 0; i < 100 && s.Extra() == 0; ++i) s.Note(3, 19000.0, 2, period);  // too early
+        for (i = 0; i < 2000 && s.Extra() == 1; ++i) s.Note(3, 14000.0, 2, period);
+        CHECK(i == 200);  // the next try waits longer
     }
 
     // vr.loss_trace: the last 32 frames, oldest first; a late picture and a skipped display moment show

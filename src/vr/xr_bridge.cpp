@@ -128,14 +128,19 @@ uint64_t FakeTick() {
     QueryPerformanceFrequency(&f);
     // dev.fake_request_late_ms: each made-up headset frame becomes visible 50-100% of
     // this long after its moment, like the real headset program's late requests
-    const double t = static_cast<double>(time_scale::RealQpc()) * FakeHz() / static_cast<double>(f.QuadPart);
-    uint64_t tick = static_cast<uint64_t>(t);
+    // whole numbers: with Direct3D 9's low-precision mode a double of this size was
+    // rounded to several headset frames on a PC that had been on for days
+    const uint64_t t = static_cast<uint64_t>(time_scale::RealQpc()) * static_cast<uint64_t>(FakeHz());
+    const uint64_t freq = static_cast<uint64_t>(f.QuadPart);
+    uint64_t tick = t / freq;
     const double late = live_config::Get()->GetFloat("dev.fake_request_late_ms") * FakeHz() / 1000.0;
     if (late > 0.0) {
         const uint64_t h = (tick * 2246822519ULL) >> 7;
         const double need = late * (0.5 + 0.5 * static_cast<double>(h % 1000) / 1000.0);
-        if (t - static_cast<double>(tick) < need) --tick;
+        if (static_cast<double>(t % freq) / static_cast<double>(freq) < need) --tick;
     }
+    // dev.fake_pulse: half a second of two refreshes per picture, half a second of three
+    if (live_config::Get()->GetBool("dev.fake_pulse")) tick -= tick % (t / freq * 2 / static_cast<uint64_t>(FakeHz()) % 2 ? 3 : 2);
     return tick + 1;
 }
 void FakeRequest(FearVrRenderRequest& out) {
@@ -181,7 +186,7 @@ void FakeRequest(FearVrRenderRequest& out) {
         }
         v.fov.angleLeft = -0.9f, v.fov.angleRight = 0.9f, v.fov.angleUp = 0.9f, v.fov.angleDown = -0.9f;
     }
-    out.flags = FEARVR_RF_VALID;
+    out.flags = FEARVR_RF_VALID | static_cast<uint32_t>(FakeHz()) << 24;
 }
 
 bool ReadRequest(FearVrRenderRequest& out) {
@@ -286,8 +291,8 @@ bool LaunchHost() {
     // sees the real speed and its motion smoothing can make the pictures between.
     // vr.recover_reserve looks for a frame loop that waits too long: off with it.
     const bool fillIn = live_config::Get()->GetBool("vr.steamvr_fills_in");
-    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f --max-fps %d%ls%ls%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
-             exe.c_str(), static_cast<unsigned long long>(g_session), ss, live_config::Get()->GetInt("vr.max_fps"), late ? L" --request-after-submit" : L"",
+    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f --max-fps %d%ls%ls%ls%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
+             exe.c_str(), static_cast<unsigned long long>(g_session), ss, live_config::Get()->GetInt("vr.max_fps"), live_config::Get()->GetBool("vr.steady_fps") ? L" --steady-pace" : L"", late ? L" --request-after-submit" : L"",
              fillIn ? L" --new-pairs-only" : L"",
              live_config::Get()->GetBool("vr.side_events") ? L" --side-events" : L"",
              live_config::Get()->GetBool("vr.protect_host") ? L" --protect-frame-loop" : L"",
@@ -898,6 +903,25 @@ void SetNext(Kind kind, int eye, const FearVrRenderRequest& req, float movie = 0
             const uint64_t half = static_cast<uint64_t>(periodNs * 0.5);
             t.displayNs = ns + (t.second ? half : 0);
             t.minNextNs = t.stereo ? half : static_cast<uint64_t>(periodNs);
+        }
+        // vr.pair_clock: whole refreshes between the requests (the headset program names the
+        // refresh rate in the top byte of the flags; SteamVR's own times wobble a little)
+        // (whole numbers: times this large lose milliseconds in Direct3D 9's low-precision mode)
+        static uint64_t rawNs = 0, evenNs = 0;
+        const unsigned hz = req.flags >> 24;
+        if (ns && hz >= 30) {
+            const uint64_t refresh = 1000000000ULL / hz;
+            if (ns != rawNs) {
+                const uint64_t step = ns - rawNs;
+                const uint64_t n = (step + refresh / 2) / refresh;
+                evenNs = !rawNs || ns < rawNs || step > 250000000ULL ? ns : evenNs + (n < 1 ? 1 : n) * refresh;
+                rawNs = ns;
+            }
+            if (t.pairInOne && live_config::Get()->GetBool("vr.pair_clock") && live_config::Get()->GetBool("vr.steamvr_fills_in")) {
+                t.pairClock = true;
+                t.displayNs = evenNs;
+                t.minNextNs = refresh;
+            }
         }
     }
     g_next = t;
