@@ -10,7 +10,7 @@ Mode: agentic | Gate: hard | Stages 0-2 passed; Stages 3-9 built (Harry Potter p
 ❌ Won't be in this version   First-person view, physics hands, body tracking (Q-004) · the DX11 version (D-001) · split-screen co-op in 3D (Q-005) · Harry Potter pieces with nothing to fix here (D-019)
 ❓ Need from you   PLAYTEST-10
 🐞 Open bugs   BUG-015 (judder when SteamVR loses its reserve picture; a black blink repairs it, 7 of 7 on 2026-12-26/27; vr.side_events should prevent one more kind, needs a normal play session on the Steam Frame; the 2026-12-27 15:03 session was on a Pimax Dream Air and does not count) · BUG-004 (sev-3) · BUG-006 (sev-4) · BUG-030 bow glow, BUG-031 minimap, BUG-032 snapshot button, BUG-033 black bars: fixed, in PLAYTEST-10 · BUG-005, 007, 008, 010, 012-014 fixed, to be closed with PLAYTEST-10
-▶ Next   You: Developer Mode on the Steam Frame, for F1 (docs/STANDALONE_FRAME.md; F0 passed, over 60 a second at 720p); PLAYTEST-10 is still open. Me: F1, the mod on the headset.
+▶ Next   You: look at the mod running on the Steam Frame itself (F1, docs/STANDALONE_FRAME.md); PLAYTEST-10 is still open. Me: F2, a lighter picture for the headset.
 
 ---
 

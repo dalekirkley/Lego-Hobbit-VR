@@ -1,7 +1,7 @@
 # The mod running on the Steam Frame itself (no PC)
 
 Asked 2026-12-31: "Can we create a Steam Frame native version of the mod and make it as efficient as possible to get the frame rate as fast as possible."
-Status: F0 passed (2026-12-31): the plain game runs on the Steam Frame. Nothing built yet. Next is F1, which needs Developer Mode and a file connection.
+Status: F0 passed. F1 started 2026-12-31: the unchanged mod (0.9.1 + b761b82) starts on the headset and its parts connect; not yet seen in the headset.
 
 ## What "native" can mean
 - The game stays a 32-bit Windows program; there is no source code to rebuild it for the headset's ARM chip. SteamOS runs it through Proton (Windows to Linux) and FEX (PC processor to ARM).
@@ -43,3 +43,10 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 - F0, 2026-12-31, user: "Game starts, it averages over 60fps at 720p". Plain game, flat, on the headset. Place, lows, and processor and graphics load not reported; a frame rate cap is not ruled out.
   - 60 a second is at most 16.7 ms a picture. Drawn twice, once per eye, that is about 30 pairs a second; 36 needs 13.9 ms a picture, 72 needs 6.9 ms.
   - 1280x720 is 0.92 million pixels, 1728x1728 is 2.99 million (3.2 times). So the graphics chip may become the limit. Still to learn: which of the two limits it now (same walk at two picture sizes, no cap).
+
+- F1 first start, 2026-12-31, started over the network, headset not worn. SteamOS 0.5.12, Proton 11.0-100 (ARM64), no launch options, no code changes:
+  - The game exe is the same file as on the PC. Proton loads our d3d9.dll without an override. All hooks install.
+  - lhobvr-host.exe starts with the runtime files of Proton (no Microsoft files needed beside it), reaches SteamVR/OpenXR 2.19.7, eye size 1728x1728, Frame controller profile bound, same graphics chip on both sides, game connected.
+  - Opening scenes at 1280x720, no eye pictures sent yet: 134-163 pictures a second, 6.1-7.5 ms each, graphics chip 6.1-7.8 ms. So the graphics chip is the limit here, not the processor as guessed. In the level: not measured.
+  - Settings for this test: the player ini plus vr.render_resolution = game and diagnostics.gpu_time = true.
+- On the headset: the backup of saves, settings and the game folder list is in ~/lhobvr/backup-before-mod. To remove the mod there: delete d3d9.dll and lhobvr* from the game folder.
