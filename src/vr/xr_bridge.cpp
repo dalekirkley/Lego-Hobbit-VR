@@ -291,8 +291,9 @@ bool LaunchHost() {
     // sees the real speed and its motion smoothing can make the pictures between.
     // vr.recover_reserve looks for a frame loop that waits too long: off with it.
     const bool fillIn = live_config::Get()->GetBool("vr.steamvr_fills_in");
-    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f --max-fps %d%ls%ls%ls%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
-             exe.c_str(), static_cast<unsigned long long>(g_session), ss, live_config::Get()->GetInt("vr.max_fps"), live_config::Get()->GetBool("vr.steady_fps") ? L" --steady-pace" : L"", late ? L" --request-after-submit" : L"",
+    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f --max-fps %d%ls%ls%ls%ls%ls%ls%ls%ls%ls%ls%ls --pair-wait-us %d --log-dir \"%ls\"",
+             exe.c_str(), static_cast<unsigned long long>(g_session), ss, live_config::Get()->GetInt("vr.max_fps"), live_config::Get()->GetBool("vr.steady_fps") ? L" --steady-pace" : L"",
+             live_config::Get()->GetBool("vr.pair_reserve") ? L" --pair-reserve" : L"", late ? L" --request-after-submit" : L"",
              fillIn ? L" --new-pairs-only" : L"",
              live_config::Get()->GetBool("vr.side_events") ? L" --side-events" : L"",
              live_config::Get()->GetBool("vr.protect_host") ? L" --protect-frame-loop" : L"",

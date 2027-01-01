@@ -308,36 +308,93 @@ int main() {
     // vr.max_fps: which refreshes show a new pair
     {
         lhobvr::PairPace p;
-        CHECK(p.RefreshesPerPair(60) == 1 && p.HoldUs(1, 0.0) == 0.0);  // rate not known yet
+        CHECK(p.RefreshesPerPair(60) == 1);  // rate not known yet
         p.NotePeriod(1e6 / 120.0);
         CHECK(p.RefreshesPerPair(60) == 2 && p.RefreshesPerPair(0) == 1 && p.RefreshesPerPair(40) == 3);
-        CHECK(std::fabs(p.HoldUs(2, 2000.0) - 10500.0) < 1.0);  // 1.5 refreshes after the last one, 2 ms gone
-        CHECK(p.HoldUs(2, 13000.0) == 0.0);                     // already late: no more waiting
         p.NotePeriod(1e6 / 60.0);                                // SteamVR holding a slow program back
         CHECK(p.RefreshesPerPair(60) == 2);
         p.NotePeriod(1e6 / 72.0);                                // a new refresh rate
-        CHECK(p.RefreshesPerPair(60) == 1 && p.HoldUs(1, 0.0) == 0.0);
+        CHECK(p.RefreshesPerPair(60) == 1);
         p.NotePeriod(1e6 / 90.0);
         CHECK(p.RefreshesPerPair(60) == 1);
         p.NotePeriod(1e6 / 144.0);
         CHECK(p.RefreshesPerPair(60) == 2);
     }
 
+    // the turn clock against a SteamVR that answers late calls at once, for the first
+    // refresh it can still make (seen on the Steam Frame, 2027-01-01)
+    for (const double hz : {72.0, 90.0, 120.0, 144.0}) {
+        for (int n = 2; n <= 4; ++n) {
+            const double period = 1e9 / hz;
+            lhobvr::TurnClock c;
+            double now = 5e12;
+            std::int64_t shown = 0;
+            int wrong = 0;
+            bool held = false;
+            for (int i = 0; i < 2000; ++i) {
+                // asked every refresh at first (answers wait for their moment), then every n
+                const int want = i < 50 ? 1 : n;
+                // its queue is full at first and runs empty later: names refreshes one nearer
+                const double need = (i < 300 ? 2.05 : 1.05) * period;
+                const double called = now;
+                if (want == 1) now = (std::floor(now / period) + 1.0) * period + 0.02 * period;
+                const double refresh = std::ceil((now + need) / period);
+                const double wobble = ((i * 7919) % 13 - 6) * 50000.0;  // +-0.3 ms
+                const std::int64_t display = static_cast<std::int64_t>(refresh * period + wobble);
+                if (i > 50 && static_cast<int>((display - shown) / period + 0.5) != n) ++wrong;
+                c.Answered(display, static_cast<std::int64_t>(called), static_cast<std::int64_t>(now), period, want, held);
+                shown = display;
+                now += i % 400 == 399 ? 60e6 : 4e6;  // the frame's own work, sometimes a hitch
+                const double hold = c.HoldUs(i + 1 < 50 ? 1 : n, period, static_cast<std::int64_t>(now));
+                held = hold > 300.0;
+                if (held) now += hold * 1000.0 + ((i * 31) % 7) * 100000.0;  // sleeps up to 0.6 ms too long
+            }
+            CHECK(wrong <= 8);  // the change of speed, the queue running empty, the hitches
+        }
+    }
+
+    // the same, with SteamVR's change from one refresh to the next anywhere against the beat, and now and then a sleep that is 0.7 ms too long:
+    // a beat right at it must move away from it and then stay even
+    for (int shift = 0; shift < 20; ++shift) {
+        const double period = 1e9 / 120.0;
+        lhobvr::TurnClock c;
+        double now = 5e12;
+        std::int64_t shown = 0;
+        int wrong = 0, wrongLater = 0;
+        bool held = false;
+        for (int i = 0; i < 3000; ++i) {
+            const int want = i < 50 ? 1 : 2;
+            const double called = now;
+            if (want == 1) now = (std::floor(now / period) + 1.0) * period + 0.02 * period;
+            const double refresh = std::ceil((now + (i < 50 ? 1.05 : 1.05 + shift * 0.05) * period) / period);
+            const std::int64_t display = static_cast<std::int64_t>(refresh * period + ((i * 7919) % 13 - 6) * 50000.0);
+            if (i > 50 && static_cast<int>((display - shown) / period + 0.5) != 2) ++(i < 600 ? wrong : wrongLater);
+            c.Answered(display, static_cast<std::int64_t>(called), static_cast<std::int64_t>(now), period, want, held);
+            shown = display;
+            now += 3e6;
+            const double hold = c.HoldUs(i + 1 < 50 ? 1 : 2, period, static_cast<std::int64_t>(now));
+            held = hold > 300.0;
+            if (held) now += hold * 1000.0 + (i % 97 == 0 ? 700000.0 : (i % 3) * 20000.0);
+        }
+        if (wrongLater != 0) std::printf("turn clock, change at %.2f: %d wrong, later %d\n", shift * 0.05, wrong, wrongLater);
+        CHECK(wrongLater == 0);
+    }
+
     // vr.steady_fps: one even speed where the aimed one can't be kept
     {
         const double period = 1e6 / 120.0;
         lhobvr::SteadyPace s;
-        for (int i = 0; i < 1000; ++i) s.Note(i % 10 == 0 ? 3 : 2, 14000.0, 2, period);
+        for (int i = 0; i < 1000; ++i) s.Note((i % 10 == 0 ? 3 : 2) > 2 + s.Extra(), 14000.0, (1 + s.Extra()) * period);
         CHECK(s.Extra() == 0);  // a late one now and then changes nothing
         int i = 0;
-        for (; i < 100 && s.Extra() == 0; ++i) s.Note(i % 2 ? 3 : 2, 19000.0, 2, period);
+        for (; i < 100 && s.Extra() == 0; ++i) s.Note((i % 2 ? 3 : 2) > 2 + s.Extra(), 19000.0, (1 + s.Extra()) * period);
         CHECK(s.Extra() == 1 && i < 40);  // the pulsing case: slower, but even, within a second
-        for (i = 0; i < 2000; ++i) s.Note(3, 19000.0, 2, period);
+        for (i = 0; i < 2000; ++i) s.Note((3) > 2 + s.Extra(), 19000.0, (1 + s.Extra()) * period);
         CHECK(s.Extra() == 1);  // and it stays there while the work doesn't fit
-        for (i = 0; i < 2000 && s.Extra() == 1; ++i) s.Note(3, 14000.0, 2, period);
+        for (i = 0; i < 2000 && s.Extra() == 1; ++i) s.Note((3) > 2 + s.Extra(), 14000.0, (1 + s.Extra()) * period);
         CHECK(s.Extra() == 0 && i == 100);
-        for (i = 0; i < 100 && s.Extra() == 0; ++i) s.Note(3, 19000.0, 2, period);  // too early
-        for (i = 0; i < 2000 && s.Extra() == 1; ++i) s.Note(3, 14000.0, 2, period);
+        for (i = 0; i < 100 && s.Extra() == 0; ++i) s.Note((3) > 2 + s.Extra(), 19000.0, (1 + s.Extra()) * period);  // too early
+        for (i = 0; i < 2000 && s.Extra() == 1; ++i) s.Note((3) > 2 + s.Extra(), 14000.0, (1 + s.Extra()) * period);
         CHECK(i == 200);  // the next try waits longer
     }
 

@@ -162,3 +162,21 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 - Squashed: the 4:3 picture was put on a screen fixed at 16:9. The game draws everything in the right shape in 4:3 (with bars), so the screen now takes the picture's shape, same width (patch 0026, log lhobvr_screen_shape). Not seen in a headset yet.
 - Direct3D 9 runs the processor in low-precision mode: doubles holding absolute times get rounded (up to tens of ms on a PC that has been on for days). Absolute times must stay whole numbers. The pretend headset had this fault, which halved its speed on the PC.
 - Don't run the PC game and the headset game at the same time: Steam on the headset then asks a question about cloud saves and holds the start. The speed tests R1-R3 (smaller picture, no shadows) did not run because of it.
+
+### Worn test 5, 2027-01-01 13:34-13:42 (72, 120 and 144 Hz tried), and what followed
+- User: not squashed any more; "pulsing is less obvious but still there, tried a few refresh rates".
+- Log: the game clock was right (1.00-1.01 over 6738 pictures), but the pairs were still shown for uneven times: 2 and 3 refreshes mixed at 120 Hz, 1 and 2 at 72 Hz, 2 and 4 at 144 Hz. 41-50 pairs a second. Request to finished pair: 26-37 ms.
+- Cause: called late, xrWaitFrame answers at once for the first refresh that can still be made, it does not wait for the next one. Holding back 1.5 refreshes from its last answer (patch 0025) gave one and two refreshes in turns. Repeated without wearing it: 72 Hz, size 1.35, real SteamVR path: 100 pairs for 1 refresh, 200 for 2, of 300.
+- Patch 0028 (`TurnClock` in host/pair_pace.h): the calls come on a fixed beat of n refreshes, clear of the change between two refreshes. Same test: 300 of 300 for 2 refreshes, in every window after the first seconds.
+- Patch 0027, `vr.pair_reserve` (default off): one finished pair waits in reserve, so every pair has two turns to be made. Costs one pair of delay for what the controls do; head turning is not affected.
+
+| Not worn, 72 Hz, size 1.35, real SteamVR path | Pairs a second | Shown for 1/2/3 refreshes, of 300 | Host waited for the pair |
+|---|---|---|---|
+| before | 43-45 | 100/197/3 | |
+| fixed beat, no reserve (2 builds, 3 runs) | 36.0 | 0/300/0 | 1.1-2.0 ms on average |
+| fixed beat and reserve | 36.0 | 3/294/3 | never |
+
+- "Shown" counts the times SteamVR plans. A pair handed in late can still miss its moment, which the count does not show; hence the reserve is on for the headset. Its 3 and 3 of 300 came from a beat just beside the change between two refreshes: the beat now moves away when that happens (unit test fails without it, passes with it). That last change has not run in an awake headset.
+- At the player's own size (0.8) and 72 Hz with the reserve, the older build held 72 a second, 300 of 300, not worn.
+- Not tested: 120 Hz. From 14:16 on the unworn headset went to standby within seconds, SteamVR took no pictures and the game never reached the level (runs A1, B1, B2, C1).
+- Refresh rate for this game set back to 120 Hz (it stood at 72 after the user's tries): `vrcmd --set-settings-int steam.app.285160.preferredRefreshRate 120`.

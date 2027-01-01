@@ -1,0 +1,50 @@
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1243,9 +1243,10 @@
+         if (plannedPause_.seconds > 0 && blackFrames_ == 0) DoPlannedPause();  // patch 0021
+         if (pacedPair_ && options_.maxFps > 0) {  // patch 0025: each pair the same number of refreshes
+             const int n = pairPace_.RefreshesPerPair(options_.maxFps) + steadyPace_.Extra();
+-            const auto left = [&] { return pairPace_.HoldUs(n, static_cast<double>(MicrosecondsSince(lastWaitReturn_))); };
+-            if (left() > 500.0) ++pairHolds_;
+-            while (left() > 500.0) {  // patch 0026: in small steps, to see when the next pair is ready
++            const auto left = [&] { return turnClock_.HoldUs(n, pairPace_.PeriodUs() * 1000.0, TraceClock() * 1000); };  // patch 0028
++            heldBack_ = left() > 300.0;
++            if (heldBack_) ++pairHolds_;
++            while (left() > 300.0) {  // patch 0026: in small steps, to see when the next pair is ready
+                 ipcBridge_->ReleaseCopiedPair();  // patch 0027: the game needs all three places
+                 NotePairWorks();
+                 ipcBridge_->WaitFrameReady(1);
+@@ -1263,8 +1264,12 @@
+         trace.waitUs = static_cast<std::uint32_t>(TraceClock() - trace.startUs);
+         trace.displayUs = frameState.predictedDisplayTime / 1000;
+         {   // patch 0025
+-            lastWaitReturn_ = SteadyClock::now();
+             pairPace_.NotePeriod(static_cast<double>(frameState.predictedDisplayPeriod) / 1000.0);
++            if (pairPace_.PeriodUs() > 0.0) {  // patch 0028
++                turnClock_.Answered(frameState.predictedDisplayTime, trace.startUs * 1000, TraceClock() * 1000, pairPace_.PeriodUs() * 1000.0,
++                                    pacedBefore ? pairPace_.RefreshesPerPair(options_.maxFps) + steadyPace_.Extra() : 1, heldBack_);
++            }
++            heldBack_ = false;
+             const double stepUs = static_cast<double>(frameState.predictedDisplayTime - lastDisplayTime_) / 1000.0;
+             lastDisplayTime_ = frameState.predictedDisplayTime;
+             if (pairPace_.PeriodUs() > 0.0) {
+@@ -1285,7 +1290,8 @@
+                      << refreshSteps_[1] << "/" << refreshSteps_[2] << "/" << refreshSteps_[3] << "/" << refreshSteps_[4] << " held=" << pairHolds_
+                      << " now_per_pair=" << pairPace_.RefreshesPerPair(options_.maxFps) + steadyPace_.Extra()
+                      << " work_avg_us=" << (pairWorks_ ? static_cast<long long>(pairWorkTotalUs_ / pairWorks_) : 0LL) << " work_max_us=" << static_cast<long long>(pairWorkMaxUs_)
+-                     << " repeated=" << pairRepeats_;
++                     << " repeated=" << pairRepeats_
++                     << " place=" << turnClock_.Place() << " early=" << turnClock_.Early() << " late=" << turnClock_.Late();
+                 logger_.Write("INFO", "lhobvr_pair_pace", text.str());
+                 for (auto& c : refreshSteps_) c = 0;
+                 refreshStepFrames_ = pairHolds_ = pairWorks_ = pairRepeats_ = 0;
+@@ -2788,7 +2794,8 @@
+     bool pairRepeated_{false};  // patch 0027
+     unsigned pairRepeats_{0};
+     unsigned pairWorks_{0}, shapeW_{0}, shapeH_{0};
+-    SteadyClock::time_point lastWaitReturn_{};
++    lhobvr::TurnClock turnClock_;  // patch 0028
++    bool heldBack_{false};
+     XrTime lastDisplayTime_{0};
+     unsigned refreshSteps_[5]{}, refreshStepFrames_{0}, pairHolds_{0};
+     // patch 0017

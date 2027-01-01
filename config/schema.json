@@ -671,6 +671,13 @@
       "label": "With vr.max_fps: where that speed can't be kept, show every picture one screen refresh longer instead of changing back and forth (next start)",
       "stage": 2
     },
+    "vr.pair_reserve": {
+      "type": "bool",
+      "default": false,
+      "section": "VR",
+      "label": "With vr.steamvr_fills_in, in 3D: keep one finished picture in reserve, so that none is handed to the headset late; costs one picture of delay. Used on the Steam Frame itself (next start)",
+      "stage": 2
+    },
     "vr.pair_clock": {
       "type": "bool",
       "default": true,
