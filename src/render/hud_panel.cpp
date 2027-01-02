@@ -57,7 +57,8 @@ struct HudShare {
     volatile LONG visible;        // 1 = show the panel
     volatile LONG64 generation;   // +1 per published HUD picture
     float distance, panelWidth, drop;  // metres: how far, how wide, how far below eye height
-    uint32_t reserved[8];
+    uint32_t screen;     // play.cinema (host patch 0029): 1 = this HUD lies on the cinema screen, 2 = playing on that screen
+    uint32_t reserved[7];
 };
 constexpr uint32_t kMagic = 0x4455484C;
 constexpr UINT kW = 1920, kH = 1080;
@@ -158,10 +159,33 @@ bool ForcedIndex(D3DRENDERSTATETYPE s, int& i) {
     return false;
 }
 
+// Direct3D 9 draws nothing when the depth picture is smaller than the one drawn into:
+// with a game picture under 1920x1080 the panel stayed empty. It is taken off meanwhile.
+IDirect3DSurface9* g_depthAside = nullptr;
+
+// Before every HUD draw: the game sets its depth picture again halfway through the HUD.
+void SmallDepthAside() {
+    IDirect3DSurface9* ds = nullptr;
+    if (FAILED(g_dev->GetDepthStencilSurface(&ds)) || !ds) return;
+    D3DSURFACE_DESC dd{};
+    ds->GetDesc(&dd);
+    if (dd.Width >= kW && dd.Height >= kH) {
+        ds->Release();
+        return;
+    }
+    const bool again = g_depthAside != nullptr;
+    g_dev->SetDepthStencilSurface(nullptr);
+    if (again) g_depthAside->Release();
+    g_depthAside = ds;
+    static bool said[2] = {};
+    if (!said[again]) said[again] = true, LOG_I("hud_panel: depth picture %ux%u is smaller than the panel - taken off while the HUD is drawn%s", dd.Width, dd.Height, again ? " (set again by the game)" : "");
+}
+
 void EndRedirect() {
     if (!g_redirected) return;
     g_redirected = false;
     if (g_gameRT0) g_setRT(g_dev, 0, g_gameRT0);
+    if (g_depthAside) g_dev->SetDepthStencilSurface(g_depthAside), g_depthAside->Release(), g_depthAside = nullptr;
     if (g_haveVP) g_setVP(g_dev, &g_gameVP);
     for (int i = 0; i < 4; ++i) g_setRS(g_dev, kForced[i], g_gameRS[i]);
 }
@@ -178,6 +202,7 @@ UINT PanelWidthUsed() {
 void BeginRedirect(bool scratch) {
     g_redirected = true;
     g_redirFrom = g_gameRT0;
+    SmallDepthAside();
     g_setRT(g_dev, 0, scratch ? g_scratch : g_surf[g_write]);  // also sets the viewport to the whole picture
     if (scratch) {
         g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0x00000000, 1.0F, 0);
@@ -227,6 +252,7 @@ Hud Classify() {
     if (!hud) return Hud::NotHud;
     if (!g_flag) return Hud::NotHud;
     const int eye = tabletop::FramePairInOne() ? 0 : tabletop::FrameEye();
+    if (eye < 0 && !g_show && tabletop::CinemaPlay()) return Hud::Skip;  // VR Options > HUD Off
     if (eye < 0) return Hud::NotHud;  // flat screen: the HUD stays in the picture
     if (eye == 0) return Hud::Draw;
     return g_rightScratch && g_scratch ? Hud::Scratch : Hud::Skip;
@@ -542,12 +568,14 @@ HRESULT Route(const char* kind, UINT prims, F draw) {
             return D3D_OK;
         case Hud::Scratch:
             if (!g_redirected) BeginRedirect(true);
+            SmallDepthAside();
             MatchAlphaToBlend();
             ++g_skipped;
             return draw();
         case Hud::Draw:
         default:
             if (!g_redirected) BeginRedirect(false);
+            SmallDepthAside();
             MatchAlphaToBlend();
             ++g_draws;
             if (g_dumpDraws) DumpDraw(kind, prims);
@@ -872,6 +900,7 @@ void OnPresent() {
     g_share->drop = static_cast<float>(cfg->GetFloat("hud.panel_drop"));
     const int eye = tabletop::FrameEye();  // the eye of the frame just finished
     const bool pairInOne = tabletop::FramePairInOne();
+    g_share->screen = (tabletop::MovieActive() ? 1u : 0u) | (tabletop::CinemaPlay() ? 2u : 0u);
     if (eye == 0 || pairInOne) {
         if (g_captured) g_dumpDraws = 0;
         if (g_captured) g_pending = true, g_pendingBuf = g_write;

@@ -1,0 +1,56 @@
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1519,8 +1519,10 @@
+                     float movieCut = 0.0F;
+                     ipcBridge_->SetNewestPair(~0ULL);
+                     pairRepeated_ = false;
+-                    const bool inReserve = options_.pairReserve && options_.newPairsOnly && nativeStereo &&
+-                                           !ipcBridge_->MovieCrop(movieCut) && requestFrameId_ > 2;
++                    // patch 0029: play.cinema, playing on the cinema screen: pictures in even turns there too
++                    const bool inTurns = (nativeStereo && !ipcBridge_->MovieCrop(movieCut)) ||
++                                         (!nativeStereo && hud_ != nullptr && (hud_->screen & 2U) != 0);
++                    const bool inReserve = options_.pairReserve && options_.newPairsOnly && inTurns && requestFrameId_ > 2;
+                     if (inReserve) {
+                         // LEGO Hobbit VR (patch 0027): from request to finished takes longer
+                         // than one turn on a slow chip, so the last request's pair was always a
+@@ -1548,7 +1550,7 @@
+                         }
+                         if (pairRepeated_) ++pairRepeats_;
+                         NotePairWorks();
+-                    } else if (options_.newPairsOnly && nativeStereo && !ipcBridge_->MovieCrop(movieCut)) {
++                    } else if (options_.newPairsOnly && inTurns) {
+                         pacedPair_ = true;  // patch 0025
+                         // LEGO Hobbit VR (patch 0024): on a slow graphics chip the game
+                         // needs two headset frames per pair. Sending the old pair again
+@@ -2369,7 +2371,9 @@
+         const float dist = (std::max)(0.3F, hud_->distance > 0.0F ? hud_->distance : 1.4F);
+         const float width = (std::max)(0.2F, hud_->panelWidth > 0.0F ? hud_->panelWidth : 1.3F);
+         XrPosef placed{};
+-        if (!PlaceHud(placed, dist, hud_->drop)) return 0;
++        const bool onScreen = (hud_->screen & 1U) != 0 && monoQuadAnchored_;  // patch 0029
++        if (onScreen) placed = monoQuadPose_;
++        else if (!PlaceHud(placed, dist, hud_->drop)) return 0;
+         quad.type = XR_TYPE_COMPOSITION_LAYER_QUAD;
+         quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+         quad.space = appSpace_;
+@@ -2378,6 +2382,10 @@
+         quad.subImage.imageRect = {{0, 0}, {overlayHud_.width, overlayHud_.height}};
+         quad.pose = placed;
+         quad.size = {width, width * static_cast<float>(overlayHud_.height) / static_cast<float>(overlayHud_.width)};
++        if (onScreen) {  // as high as the screen; a 4:3 picture's HUD is in the middle of the 16:9 panel
++            const float high = 2.4F * PictureHeightToWidth();
++            quad.size = {high * static_cast<float>(overlayHud_.width) / static_cast<float>(overlayHud_.height), high};
++        }
+         if (!hudLogged_) {
+             hudLogged_ = true;
+             logger_.Write("INFO", "lhobvr_hud", "HUD panel shown: " + std::to_string(width) + " m wide, " +
+@@ -2728,7 +2736,8 @@
+         volatile LONG published, visible;
+         volatile LONG64 generation;
+         float distance, panelWidth, drop;
+-        std::uint32_t reserved[8];
++        std::uint32_t screen;  // patch 0029: 1 = this HUD lies on the cinema screen, 2 = playing on that screen
++        std::uint32_t reserved[7];
+     };
+     Swapchain overlayHud_;
+     HANDLE hudMap_{nullptr};

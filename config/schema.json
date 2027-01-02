@@ -361,6 +361,20 @@
       "label": "Either hand works in menus",
       "stage": 2
     },
+    "play.cinema": {
+      "type": "bool",
+      "default": false,
+      "section": "View",
+      "label": "Cinema mode: play the whole game on the big screen in front of you, like the cutscenes",
+      "stage": 2
+    },
+    "play.cinema_3d": {
+      "type": "bool",
+      "default": true,
+      "section": "View",
+      "label": "Cinema mode in 3D, like a 3D movie (strength: cutscene.screen_3d_strength)",
+      "stage": 2
+    },
     "play.view": {
       "type": "enum",
       "default": "game_camera",

@@ -80,6 +80,7 @@ int g_pairSlot = -1;       // slot index holding the left eye while the right is
 int g_pairFirst = 0;       // eye drawn first in the current pair (vr.right_eye_first, BUG-019 test)
 uint64_t g_lastDone = 0;   // newest request id already handed to the host
 std::atomic<bool> g_wantStereo{false};
+std::atomic<bool> g_cinemaPlay{false};  // SetCinemaPlay
 
 // stats
 uint64_t g_pairs = 0, g_monoFrames = 0, g_dropped = 0, g_waitTimeouts = 0, g_staleWakes = 0, g_noTarget = 0;
@@ -880,7 +881,7 @@ void SetNext(Kind kind, int eye, const FearVrRenderRequest& req, float movie = 0
         t.eye = eye;
         t.movie = movie > 0.0f;
         t.second = t.stereo && eye != g_pairFirst;
-        t.pairInOne = g_job.pairInOne = t.stereo && !t.movie && !t.second && g_direct && second_eye::Usable();
+        t.pairInOne = g_job.pairInOne = t.stereo && (!t.movie || g_cinemaPlay.load()) && !t.second && g_direct && second_eye::Usable();
         const FearVrPose& o = req.eye[1 - eye].pose;
         t.otherPos[0] = o.px, t.otherPos[1] = o.py, t.otherPos[2] = o.pz;
         const FearVrEyeView& v = req.eye[eye];
@@ -918,7 +919,7 @@ void SetNext(Kind kind, int eye, const FearVrRenderRequest& req, float movie = 0
                 evenNs = !rawNs || ns < rawNs || step > 250000000ULL ? ns : evenNs + (n < 1 ? 1 : n) * refresh;
                 rawNs = ns;
             }
-            if (t.pairInOne && live_config::Get()->GetBool("vr.pair_clock") && live_config::Get()->GetBool("vr.steamvr_fills_in")) {
+            if ((t.pairInOne || (g_cinemaPlay.load() && !t.stereo)) && live_config::Get()->GetBool("vr.pair_clock") && live_config::Get()->GetBool("vr.steamvr_fills_in")) {
                 t.pairClock = true;
                 t.displayNs = evenNs;
                 t.minNextNs = refresh;
@@ -1182,9 +1183,9 @@ void OnPresent(IDirect3DDevice9* game) {
     }
     if (job.kind == Kind::Stereo && job.pairInOne) {
         const int slot = ClaimSlot();
-        if (slot >= 0) g_slotMovie[slot] = 0.0f;
-        // switched to the 3D movie screen while this was drawn: not a picture for the headset view
-        if (slot < 0 || g_wantMovie.load() > 0.0f || !DirectCapture(game, slot, job.eye, false, true, job.req.frameId, true)) {
+        if (slot >= 0) g_slotMovie[slot] = job.movie;
+        // switched to or from the 3D movie screen while this was drawn: not a picture for what is shown now
+        if (slot < 0 || (g_wantMovie.load() > 0.0f) != (job.movie > 0.0f) || !DirectCapture(game, slot, job.eye, false, true, job.req.frameId, true)) {
             ReleaseSlot(slot);
             ++g_dropped;
         }
@@ -1333,6 +1334,7 @@ EyeTarget NextEye() {
 
 void SetWantStereo(bool want) { g_wantStereo = want; }
 void SetWantMovie(float crop) { g_wantMovie = crop; }
+void SetCinemaPlay(bool on) { g_cinemaPlay = on; }
 
 void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,
                 float eyeTanY, float window, float away, bool level, float pitch) {

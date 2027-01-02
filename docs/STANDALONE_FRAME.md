@@ -180,3 +180,16 @@ Known risks for F1: hooks (MinHook) under FEX, the handle sharing with Direct3D 
 - At the player's own size (0.8) and 72 Hz with the reserve, the older build held 72 a second, 300 of 300, not worn.
 - Not tested: 120 Hz. From 14:16 on the unworn headset went to standby within seconds, SteamVR took no pictures and the game never reached the level (runs A1, B1, B2, C1).
 - Refresh rate for this game set back to 120 Hz (it stood at 72 after the user's tries): `vrcmd --set-settings-int steam.app.285160.preferredRefreshRate 120`.
+
+### Worn test 6 (2027-01-01, 15:07-15:16): "It's a lot better"
+Build 7f8657f. The player tried 120 and then 72 Hz, and sizes up to 2.50, and ended at size 1.00 with cutscenes flat. All windows with the game drawing (loading and menus included):
+
+| Refresh | Refreshes per picture | Pictures a second | Windows of 300 |
+|---|---|---|---|
+| 120 | 2 / 3 / 4 | 60 / 40 / 30 | 18 / 6 / 10 |
+| 72 | 2 / 3 | 36 / 24 | 9 / 4 |
+
+At 72 Hz and 2 per picture 2193 of 2700 were shown for exactly 2. So 60 is not held in play; the steadiness is what improved.
+
+### Cinema Mode (D-029)
+Build with patch 0029 and the BUG-038 fix installed on the headset 2027-01-01 about 16:00, `play.cinema` off. Checked on the PC only (3D from depth against drawn by the game: 186 places, 90% within 0.52 px). Its speed on the headset is not measured.

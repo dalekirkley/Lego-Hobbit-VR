@@ -181,3 +181,9 @@ Date: 2027-01-01  Stage: 2
 Chose: vr.second_eye = from_depth on the headset, asked and agreed ("Yes"). Default stays "drawn"; the PC version is unchanged.
 Rejected: replaying the draw calls for the second eye (exact, but saves only part of the processor work, and large).
 Cost: a reprojection-type picture for one eye: faults beside near things, and on see-through things. Evidence in STANDALONE_FRAME.md.
+
+### D-029 - Cinema Mode: the whole game on the cinema screen
+Date: 2027-01-01  Stage: after 10
+User asked: "can we offer a Vr mode to play the game in the style of the cinema view, with an option to switch 3D on it off".
+Chose: `play.cinema` (default off) and `play.cinema_3d` (default on), both in VR Options and live. 3D uses the existing 3D movie screen: two cameras side by side, the player at the depth of the screen; the HUD lies on the screen itself. It works with the second eye drawn by the game or made from depth. Flat draws one picture, as cutscenes do. Cutscenes keep their own 3D setting.
+Not seen in a headset yet.

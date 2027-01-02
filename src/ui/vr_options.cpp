@@ -73,21 +73,22 @@ bool g_hooked = false;
 
 enum Row {
     kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowHud, kRowHudDist, kRowHudSize,
-    kRowHand, kRowArea, kRowSmooth, kRowReset, kRowMore, kRowBack, kRowClose, kRowCount
+    kRowHand, kRowArea, kRowSmooth, kRowReset, kRowMore, kRowBack, kRowClose, kRowCinema, kRowCinema3D, kRowScreens, kRowCount
 };
 // In the pause menu: two pages, as in Harry Potter (more lines run into the
 // game's own pause screen info).
 constexpr int kMaxPageLines = 8;
-constexpr Row kPages[2][kMaxPageLines] = {
-    {kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowSmooth, kRowMore, kRowBack},
+constexpr Row kPages[3][kMaxPageLines] = {
+    {kRowCinema, kRowSs, kRowWindow, kRowFree, kRowScreens, kRowMore, kRowBack},
     {kRowHud, kRowHudDist, kRowHudSize, kRowHand, kRowArea, kRowReset, kRowBack},
+    {kRowCinema3D, kRowMovie, kRowDepth, kRowSmooth, kRowBack},
 };
-constexpr int kPageCount[2] = {8, 7};
+constexpr int kPageCount[3] = {7, 7, 5};
 #define kPageLines (kPageCount[g_page])
-constexpr int kMoreLine = 6;  // kRowMore on the first page
-static_assert(kPages[0][kMoreLine] == kRowMore);
+constexpr int kPageLine[3] = {0, 5, 4};  // the line on the first page that opens each page
+static_assert(kPages[0][kPageLine[1]] == kRowMore && kPages[0][kPageLine[2]] == kRowScreens);
 // Drawn by the mod (View held): one list.
-constexpr Row kList[] = {kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowSmooth, kRowHud, kRowHudDist,
+constexpr Row kList[] = {kRowCinema, kRowCinema3D, kRowSs, kRowWindow, kRowFree, kRowMovie, kRowDepth, kRowSmooth, kRowHud, kRowHudDist,
                          kRowHudSize, kRowHand, kRowArea, kRowReset, kRowClose};
 constexpr int kListLines = sizeof(kList) / sizeof(kList[0]);
 constexpr uint32_t kHoldMs = 1000;
@@ -117,8 +118,10 @@ int CurrentRow() {
     return c >= 0 && c < kListLines ? kList[c] : -1;
 }
 bool IsSwitch(int row) {  // two choices: one push changes it, no repeat while held
-    return row == kRowFree || row == kRowMovie || row == kRowHud || row == kRowHand || row == kRowArea || row == kRowSmooth;
+    return row == kRowCinema || row == kRowCinema3D || row == kRowFree || row == kRowMovie || row == kRowHud || row == kRowHand || row == kRowArea || row == kRowSmooth;
 }
+bool Cinema() { return live_config::Get()->GetBool("play.cinema"); }
+bool Cinema3D() { return live_config::Get()->GetBool("play.cinema_3d"); }
 bool FreeCamera() { return live_config::Get()->GetString("play.view") == "table"; }
 bool Movie3D() { return live_config::Get()->GetBool("cutscene.screen_3d"); }
 // hud.panel off (lhobvr.ini only) paints the HUD on the eyes: still "on"
@@ -169,7 +172,7 @@ void GoTo(int page, int line) {
 
 // Back or B: second page -> first page -> pause menu.
 void GoBack(const char* why) {
-    if (g_door == Door::kPause && g_page) GoTo(0, kMoreLine);
+    if (g_door == Door::kPause && g_page) GoTo(0, kPageLine[g_page]);
     else Close(why);
 }
 
@@ -192,7 +195,7 @@ void ResetAll() {
     tabletop::AdjustSupersampling(1.0f - ss);
     tabletop::SaveFade();
     g_dirty = false;
-    const bool ok = live_config::ResetToDefaults({"play.view", "cutscene.screen_3d", "cutscene.screen_3d_strength",
+    const bool ok = live_config::ResetToDefaults({"play.cinema", "play.cinema_3d", "play.view", "cutscene.screen_3d", "cutscene.screen_3d_strength",
                                                   "hud.panel", "hud.panel_show", "hud.panel_distance", "hud.panel_width",
                                                   "input.dominant_hand", "play.return_to_area", "vr.pair_same_moment", "cutscene.smooth_audio_clock", "table.gameplay_screen"});
     LOG_I("vr_options: all rows reset to defaults%s", ok ? "" : " - FAILED to write lhobvr.ini");
@@ -208,6 +211,14 @@ void Change(int row, int dir) {
         const float target = std::round((w + 0.25f * static_cast<float>(dir)) * 4.0f) / 4.0f;
         if (w > 0.0f) tabletop::AdjustFade(target / w, 0.0f);
         g_dirty = true;
+    } else if (row == kRowCinema) {
+        const bool on = !Cinema();
+        live_config::Save({{"play.cinema", on ? "true" : "false"}});
+        LOG_I("vr_options: cinema mode %s", on ? "on" : "off");
+    } else if (row == kRowCinema3D) {
+        const bool on = !Cinema3D();
+        live_config::Save({{"play.cinema_3d", on ? "true" : "false"}});
+        LOG_I("vr_options: cinema mode %s", on ? "in 3D" : "flat");
     } else if (row == kRowFree) {
         const bool on = !FreeCamera();
         live_config::Save({{"play.view", on ? "table" : "game_camera"}});
@@ -248,6 +259,7 @@ void Choose(int row) {
         if (g_reset == Reset::kAsk) ResetAll(), g_reset = Reset::kDone;
         else g_reset = Reset::kAsk;
     } else if (row == kRowMore) GoTo(1, 0);
+    else if (row == kRowScreens) GoTo(2, 0);
     else if (row == kRowBack) GoBack("Back");
     else if (row == kRowClose) Close("Close");
 }
@@ -258,6 +270,9 @@ void BuildRows() {
     const auto cfg = live_config::Get();
     snprintf(g_text[kRowSs], sizeof(g_text[0]), "Supersampling  %.1f", ss);
     snprintf(g_text[kRowWindow], sizeof(g_text[0]), "View Box  %.2f", w);
+    snprintf(g_text[kRowCinema], sizeof(g_text[0]), "Cinema Mode  %s", Cinema() ? "On" : "Off");
+    snprintf(g_text[kRowCinema3D], sizeof(g_text[0]), "Cinema Mode 3D  %s", Cinema3D() ? "On" : "Off");
+    snprintf(g_text[kRowScreens], sizeof(g_text[0]), "3D And Cutscenes");
     snprintf(g_text[kRowFree], sizeof(g_text[0]), "Free Camera  %s", FreeCamera() ? "On" : "Off");
     snprintf(g_text[kRowMovie], sizeof(g_text[0]), "Cutscenes  %s", Movie3D() ? "3D Movie" : "Flat");
     snprintf(g_text[kRowDepth], sizeof(g_text[0]), "3D Strength  %.1f", cfg->GetFloat("cutscene.screen_3d_strength"));

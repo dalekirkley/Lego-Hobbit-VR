@@ -69,6 +69,7 @@ DWORD g_osdSince = 0;  // when the readout was last asked for
 bool g_osdAsked = false;
 float g_osdU = 0.5f, g_osdV = 0.4f;
 bool g_gameViewNow = false;
+std::atomic<bool> g_cinemaPlay{false};  // CinemaPlay()
 std::atomic<int> g_frameEye{-1};  // FrameEye()
 std::atomic<bool> g_framePair{false};  // FramePairInOne()
 std::atomic<unsigned> g_viewGen{0}, g_lastReplaceGen{0};  // BUG-019 diagnostic
@@ -347,7 +348,9 @@ void OnPresent() {
     const bool cauldron = camera_hook::InCauldron();
     // table.gameplay_screen (BUG-015 test): gameplay on the flat screen too, one
     // picture per headset frame like the (smooth) cutscenes, instead of 3D pairs
-    const bool flatPlay = cfg->GetBool("table.gameplay_screen");
+    // play.cinema: the same as a way to play, if wanted in 3D like a 3D movie
+    const bool cinema = cfg->GetBool("play.cinema");
+    const bool flatPlay = cinema || cfg->GetBool("table.gameplay_screen");
     // table.map_screen (BUG-021): the map is drawn for a 16:9 picture; in 3D the
     // headset's wide view showed the desk and the map beyond its frame
     // table.map_travel_screen (BUG-022): and it stays there while the game flies
@@ -388,12 +391,36 @@ void OnPresent() {
     const bool active = want && g_anchorValid && !screen;
     // 3D movie: cutscenes and the intros, not the pause menu, menus or loading
     const bool intro = camera_hook::InIntro();
-    const bool movie = screen && cfg->GetBool("cutscene.screen_3d") && ((story && !cauldron) || intro || camera_hook::InLevelCutscene());
+    const bool cutsceneMovie = screen && cfg->GetBool("cutscene.screen_3d") && ((story && !cauldron) || intro || camera_hook::InLevelCutscene());
+    // play.cinema: playing, so not a menu, the map, loading or a cutscene
+    static int s_playing = 0;
+    table::Vec3 hero;
+    const bool heroOk = want && haveGame && ReadPlayer(hero);
+    if (!cinema || !heroOk || fewCams || story || intro || map || camp) s_playing = 0;
+    else if (camsNow > 7) s_playing = 30;
+    else if (s_playing > 0) --s_playing;
+    const bool cinemaPlay = screen && s_playing > 0;
+    if (cinemaPlay != g_cinemaPlay.load()) LOG_I("tabletop: cinema mode: %s", cinemaPlay ? "playing on the screen" : "not playing (menu, map, cutscene, loading or off)");
+    g_cinemaPlay.store(cinemaPlay);
+    xr_bridge::SetCinemaPlay(cinemaPlay);
+    const bool playMovie = cinemaPlay && cfg->GetBool("play.cinema_3d");
+    const bool movie = cutsceneMovie || playMovie;
+    // what sits at the screen: a little in front of the player's character
+    static float s_heroAway = 0.0f;
+    if (cinemaPlay) {
+        float away = (hero.x - game[12]) * game[8] + (hero.y - game[13]) * game[9] + (hero.z - game[14]) * game[10];
+        away = 0.9f * std::fmin(40.0f, std::fmax(0.8f, away));
+        s_heroAway = s_heroAway <= 0.0f ? away : s_heroAway + (away - s_heroAway) * (1.0f - std::exp(-dt / 0.5f));
+        static float s_logged = 0.0f;
+        if (std::fabs(s_heroAway - s_logged) > 0.5f * s_logged) s_logged = s_heroAway, LOG_I("tabletop: cinema 3D: things %.2f units away sit at the screen", s_logged);
+    } else {
+        s_heroAway = 0.0f;
+    }
     const float movieCrop = 0.017f * static_cast<float>(cfg->GetFloat("cutscene.screen_3d_strength"));
     static bool s_movie = false;
     if (movie != s_movie) {
         s_movie = movie;
-        LOG_I("tabletop: 3D movie screen %s", movie ? "on (cutscene.screen_3d)" : "off");
+        LOG_I("tabletop: 3D movie screen %s", playMovie ? "on (play.cinema_3d)" : movie ? "on (cutscene.screen_3d)" : "off");
     }
     {
         // table slide speed in the room (a jump/teleport is a cut, not a slide)
@@ -443,17 +470,19 @@ void OnPresent() {
         float fov = 0.0f, hw = 0.0f;
         float tanH = 0.6f;
         if (camera_hook::UsedLens(fov, hw) && fov > 0.05f && hw > 0.05f) tanH = std::tan(0.5f * fov) / hw;
-        const float apart = 2.0f * tanH * static_cast<float>(cfg->GetFloat(intro ? "cutscene.screen_3d_intro_distance" : "cutscene.screen_3d_distance")) * movieCrop;
+        const float apart = 2.0f * tanH * (playMovie ? s_heroAway : static_cast<float>(cfg->GetFloat(intro ? "cutscene.screen_3d_intro_distance" : "cutscene.screen_3d_distance"))) * movieCrop;
         g_movieSide = (eye.eye == 0 ? -0.5f : 0.5f) * apart;
         g_movieSecond = eye.second;
+        if (eye.pairInOne) second_eye::SetOtherEye(-2.0f * g_movieSide, 1.0f / tanH);
     } else {
         g_movieBaseOk = false;
     }
     bool fadeSet = false;
-    g_frameEye.store(g_active && eye.valid && eye.stereo ? eye.eye : -1);
+    const bool cinemaEye = g_movie && playMovie;  // its HUD goes on the panel too, which then lies on the screen
+    g_frameEye.store((g_active || cinemaEye) && eye.valid && eye.stereo ? eye.eye : -1);
     g_viewGen.fetch_add(1);
-    g_framePair.store(g_active && eye.valid && eye.stereo && eye.pairInOne);
-    if (g_framePair.load()) {  // where the other eye is, in the drawn eye's own axes and the game's measure
+    g_framePair.store((g_active || cinemaEye) && eye.valid && eye.stereo && eye.pairInOne);
+    if (g_framePair.load() && !cinemaEye) {  // where the other eye is, in the drawn eye's own axes and the game's measure
         const table::Vec3 other = table::XrToLh(eye.otherPos[0], eye.otherPos[1], eye.otherPos[2]);
         const table::Vec3 apart = table::Sub(other, table::XrToLh(eye.pos[0], eye.pos[1], eye.pos[2]));
         const float worldScale = gameView ? static_cast<float>(cfg->GetFloat("play.world_scale")) : scale;
@@ -592,6 +621,7 @@ void OnPresent() {
 }
 
 int FrameEye() { return g_frameEye.load(); }
+bool CinemaPlay() { return g_cinemaPlay.load(); }
 bool FramePairInOne() { return g_framePair.load(); }
 bool MovieActive() {
     AcquireSRWLockShared(&g_lock);

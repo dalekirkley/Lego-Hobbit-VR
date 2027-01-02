@@ -245,7 +245,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
         WatchSnapshot(vr);
         TableAdjust(vr);
         // outside 3D scenes (menus, logos, loading) either hand confirms
-        const bool menu = cfg->GetBool("input.menu_either_hand") && !tabletop::Active();
+        const bool menu = cfg->GetBool("input.menu_either_hand") && !tabletop::Active() && !tabletop::CinemaPlay();
         const XINPUT_GAMEPAD mapped = vr_gamepad::Map(vr, LeftHanded(), menu, cfg->GetBool("input.left_stick_walks"));
         pad = vr_gamepad::Merge(pad, mapped);
         if (!g_vrSeen.exchange(true))

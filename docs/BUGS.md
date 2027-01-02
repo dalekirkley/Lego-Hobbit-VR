@@ -408,3 +408,8 @@ Status: closed (user, 2026-12-26: "Everything looks good") | Severity: 3 | Stage
 - Cause 2 (ring on): the ring world ends each picture with a different shader, the start of our HUD panel. We kept a list of those with 16 places, and this one came after it was full. So the whole HUD (B, studs, hearts, map) stayed in the eyes' pictures, stretched.
 - Fix 2: hud.ring_world_panel (default on): the list holds them all.
 - Checked in the test game with each switch off and on: B with Sting, B with the ring on, B at the gold hook's spot in the mission; middle of the meter measured at the flat game's place (0.000, 0.027). Portrait seen round with it on, flat before. With the ring on, the hearts and map are back on the panel; no stud was collected with the ring on in the test, so that part is not seen.
+
+### BUG-038: HUD missing in VR when the game picture is smaller than 1920x1080
+Status: fixed, not seen in a headset | Severity: 2 | Found on the PC 2027-01-01 while testing Cinema Mode (4x3 picture at size 0.5)
+Cause: the HUD is drawn into a 1920x1080 panel, but with the game's own depth picture. Direct3D 9 draws nothing when the depth picture is smaller than the picture drawn into. The game also sets it again halfway through the HUD.
+Fix: hud_panel takes a too small depth picture off for every HUD draw and puts it back afterwards. Checked: portraits, hearts and minimap on the panel match the flat picture taken seconds apart.

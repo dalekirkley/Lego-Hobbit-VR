@@ -54,6 +54,8 @@ void SetWantStereo(bool want);
 // cutscene.screen_3d: pairs from now on are 3D movie frames shown on the flat
 // screen; crop = share of the width the host cuts off per eye. 0 = not a movie.
 void SetWantMovie(float crop);
+// play.cinema: the game is being played on the cinema screen (not a menu or cutscene)
+void SetCinemaPlay(bool on);
 // play.outside_view_fade: what the host darkens in this eye's picture -
 // q rotates eye view space into game-camera space; tans are tan(half fov).
 void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,

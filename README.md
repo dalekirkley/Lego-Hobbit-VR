@@ -64,6 +64,8 @@ Open them from the pause menu > **VR Options**, or hold View (Back) for one seco
 | Supersampling | 0.5 to 2.5 (1.0) | Picture sharpness. Higher is harder on the graphics card |
 | View Box | 1.00 to 5.00 (2.50) | How much you see around the game camera's own picture before it fades to black |
 | Free Camera | Off / On (Off) | On: the world is a model on a table in front of you |
+| Cinema Mode | On / Off (Off) | Play the whole game on the cinema screen instead of as a model in front of you |
+| Cinema Mode 3D | On / Off (On) | Real depth on that screen, or a flat picture |
 | Cutscenes | Flat / 3D Movie (Flat) | Cutscenes and intros flat, or with real depth |
 | 3D Strength | 0.1 to 1.5 (1.0) | How strong the 3D Movie depth is |
 | Smooth Cutscenes | On / Off (On) | Even movement in cutscenes and the intro |
