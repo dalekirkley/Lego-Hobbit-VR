@@ -1,0 +1,62 @@
+--- a/src/host64/ipc_bridge.cpp
++++ b/src/host64/ipc_bridge.cpp
+@@ -534,6 +534,11 @@
+     latestImageCamera_ = camera;
+     latestFade_[FEARVR_EYE_LEFT] = claimedFade_[FEARVR_EYE_LEFT];
+     latestFade_[FEARVR_EYE_RIGHT] = claimedFade_[FEARVR_EYE_RIGHT];
++    float wide = 0.0F;  // patch 0030
++    if (ScreenShape(wide) != squeezed_) {
++        squeezed_ = !squeezed_;
++        log_("INFO", "lhobvr_screen_wide", squeezed_ ? "picture to be shown at height/width " + std::to_string(wide) : std::string("picture in its own shape"));
++    }
+     latestGeneration_ = generation;
+     ++consumedFrames_;
+     if (consumedFrames_ == 1 || consumedFrames_ % 300 == 0) {
+@@ -863,6 +868,15 @@
+     return true;
+ }
+ 
++bool IpcBridge::ScreenShape(float& shape) const noexcept {
++    const FearVrGameCameraSample& left = latestFade_[FEARVR_EYE_LEFT];
++    if ((left.flags & FEARVR_GCF_LHPVR_FADE) != 0 || !HasImage(FEARVR_EYE_LEFT)) {
++        return false;
++    }
++    shape = left.pose.py;
++    return shape > 0.4F && shape < 1.1F;
++}
++
+ bool IpcBridge::MovieCrop(float& crop) const noexcept {
+     const FearVrGameCameraSample& left = latestFade_[FEARVR_EYE_LEFT];
+     if ((left.flags & FEARVR_GCF_LHPVR_MOVIE) == 0 ||
+--- a/src/host64/ipc_bridge.h
++++ b/src/host64/ipc_bridge.h
+@@ -75,6 +75,8 @@
+     // LEGO Hobbit VR: the current image is a 3D movie pair (FEARVR_GCF_LHPVR_MOVIE);
+     // crop = share of the width to cut off per eye.
+     [[nodiscard]] bool MovieCrop(float& crop) const noexcept;
++    // patch 0030: height / width this picture is meant to be shown at, when it is not its own
++    [[nodiscard]] bool ScreenShape(float& shape) const noexcept;
+ 
+     // Liefert die seit dem letzten Aufruf gesammelten Copyzeiten und setzt
+     // die Zähler zurück.
+@@ -125,6 +127,7 @@
+     ULONGLONG nextConnectAttempt_{0};
+     ULONGLONG lastGameHeartbeatTick_{0};
+     std::uint64_t lastGameHeartbeat_{0};
++    bool squeezed_ = false;  // patch 0030
+     std::uint64_t latestFrameId_{0};
+     bool dropOldPairs_{false};  // patch 0018
+     std::uint64_t newestPair_{~0ULL};  // patch 0027
+--- a/src/host64/openxr_host.cpp
++++ b/src/host64/openxr_host.cpp
+@@ -1212,6 +1212,10 @@
+                 }
+             }
+         }
++        if (ipcBridge_) {  // patch 0030: a wide picture squeezed into a narrower one
++            float wanted = 0.0F;
++            if (ipcBridge_->ScreenShape(wanted)) shape = wanted;
++        }
+         return shape < 0.4F ? 0.4F : shape > 1.0F ? 1.0F : shape;
+     }
+ 

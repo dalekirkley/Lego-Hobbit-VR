@@ -56,6 +56,7 @@ void SetWantStereo(bool want);
 void SetWantMovie(float crop);
 // play.cinema: the game is being played on the cinema screen (not a menu or cutscene)
 void SetCinemaPlay(bool on);
+void SetFrameShape(float heightToWidth);  // the picture now being made is to be shown at this shape (0 = its own; host patch 0030)
 // play.outside_view_fade: what the host darkens in this eye's picture -
 // q rotates eye view space into game-camera space; tans are tan(half fov).
 void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,

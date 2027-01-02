@@ -375,6 +375,13 @@
       "label": "Cinema mode in 3D, like a 3D movie (strength: cutscene.screen_3d_strength)",
       "stage": 2
     },
+    "play.cinema_wide": {
+      "type": "bool",
+      "default": true,
+      "section": "View",
+      "label": "Cinema mode on a 16:9 screen, also when the game's own picture is narrower (vr.render_resolution = 4x3)",
+      "stage": 2
+    },
     "play.view": {
       "type": "enum",
       "default": "game_camera",

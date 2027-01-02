@@ -58,6 +58,8 @@ table::RoomTable g_headRef;  // play.view = game_camera: the head pose that sits
 bool g_roomValid = false;
 uint32_t g_roomGeneration = 0;
 bool g_lensValid = false;
+bool g_wide = false;  // play.cinema_wide: this picture shows 16:9, squeezed into a narrower one
+std::atomic<bool> g_hudAside{false};  // FrameHudAside()
 float g_lensFov = 0.0f, g_lensHw = 0.0f;
 // play.outside_view_window / _fade_width, adjustable in VR (hold the adjust
 // grip, right stick) with the numbers shown on screen (osd.cpp)
@@ -479,7 +481,17 @@ void OnPresent() {
     }
     bool fadeSet = false;
     const bool cinemaEye = g_movie && playMovie;  // its HUD goes on the panel too, which then lies on the screen
-    g_frameEye.store((g_active || cinemaEye) && eye.valid && eye.stereo ? eye.eye : -1);
+    const bool flatCinema = cinemaPlay && !movie && eye.valid && !eye.stereo;
+    if (!eye.second) {  // both eyes of a pair alike
+        constexpr float kWide = 0.5625f;
+        float fov = 0.0f, hw = 0.0f;
+        const bool wide = (cinemaEye || flatCinema) && cfg->GetBool("play.cinema_wide") && camera_hook::GameLens(fov, hw) && hw > kWide * 1.02f && hw < 0.9f;
+        if (wide != g_wide) LOG_I("tabletop: cinema mode: %s", wide ? "16:9 view squeezed into the game's narrower picture" : "picture in its own shape");
+        g_wide = wide;
+        xr_bridge::SetFrameShape(wide ? kWide : 0.0f);
+    }
+    g_hudAside.store(flatCinema && g_wide);
+    g_frameEye.store(g_hudAside.load() ? 0 : (g_active || cinemaEye) && eye.valid && eye.stereo ? eye.eye : -1);
     g_viewGen.fetch_add(1);
     g_framePair.store((g_active || cinemaEye) && eye.valid && eye.stereo && eye.pairInOne);
     if (g_framePair.load() && !cinemaEye) {  // where the other eye is, in the drawn eye's own axes and the game's measure
@@ -622,6 +634,7 @@ void OnPresent() {
 
 int FrameEye() { return g_frameEye.load(); }
 bool CinemaPlay() { return g_cinemaPlay.load(); }
+bool FrameHudAside() { return g_hudAside.load(); }
 bool FramePairInOne() { return g_framePair.load(); }
 bool MovieActive() {
     AcquireSRWLockShared(&g_lock);
@@ -709,9 +722,9 @@ void RequestRecenter() {
 
 bool Lens(float& fovV, float& hOverW) {
     AcquireSRWLockShared(&g_lock);
-    const bool ok = g_active && g_lensValid;
-    fovV = g_lensFov;
-    hOverW = g_lensHw;
+    const bool ok = (g_active && g_lensValid) || g_wide;
+    fovV = g_wide ? 0.0f : g_lensFov;  // 0: each camera keeps its own angle
+    hOverW = g_wide ? 0.5625f : g_lensHw;
     ReleaseSRWLockShared(&g_lock);
     return ok;
 }

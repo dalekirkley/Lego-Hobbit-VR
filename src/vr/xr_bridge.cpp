@@ -73,6 +73,7 @@ struct FrameJob {
     bool pairInOne = false;  // vr.second_eye = from_depth: this picture makes the whole pair
 };
 std::atomic<float> g_wantMovie{0.0f};
+float g_frameShape = 0.0f, g_slotShape[FEARVR_SLOTS_PER_EYE] = {};  // SetFrameShape, for the picture under way and per slot
 float g_slotMovie[FEARVR_SLOTS_PER_EYE] = {};  // set before the pair's last eye is queued
 FrameJob g_job;            // what the frame being drawn right now was set up for
 EyeTarget g_next;          // published to the camera code for the next frame
@@ -577,7 +578,13 @@ void MarkReady(int i, uint64_t frameId, const FearVrGameCameraSample* fade = nul
             s.camera.flags = FEARVR_GCF_LHPVR_MOVIE;
             s.camera.pose.px = g_slotMovie[i];
         }
+        if (g_slotShape[i] > 0.0f) {  // host patch 0030
+            if (g_slotMovie[i] <= 0.0f) s.camera = {};
+            s.camera.pose.py = g_slotShape[i];
+        }
     }
+    static float s_shape = 0.0f;
+    if (g_slotShape[i] != s_shape) s_shape = g_slotShape[i], LOG_I("xr_bridge: pictures to be shown at height/width %.4f (0 = their own)", s_shape);
     ReleaseSRWLockShared(&g_fadeLock);
     MemoryBarrier();
     InterlockedExchange(AtomicState(g_shared->slot[0][i]), FEARVR_SLOT_READY);
@@ -1183,7 +1190,7 @@ void OnPresent(IDirect3DDevice9* game) {
     }
     if (job.kind == Kind::Stereo && job.pairInOne) {
         const int slot = ClaimSlot();
-        if (slot >= 0) g_slotMovie[slot] = job.movie;
+        if (slot >= 0) g_slotMovie[slot] = job.movie, g_slotShape[slot] = g_frameShape;
         // switched to or from the 3D movie screen while this was drawn: not a picture for what is shown now
         if (slot < 0 || (g_wantMovie.load() > 0.0f) != (job.movie > 0.0f) || !DirectCapture(game, slot, job.eye, false, true, job.req.frameId, true)) {
             ReleaseSlot(slot);
@@ -1194,7 +1201,7 @@ void OnPresent(IDirect3DDevice9* game) {
     } else if (job.kind == Kind::Stereo) {
         if (job.eye == g_pairFirst) {
             g_pairSlot = ClaimSlot();
-            if (g_pairSlot >= 0) g_slotMovie[g_pairSlot] = job.movie;
+            if (g_pairSlot >= 0) g_slotMovie[g_pairSlot] = job.movie, g_slotShape[g_pairSlot] = g_frameShape;
             if (!Enqueue(game, 0, g_pairSlot, job.eye, false, false, job.req.frameId)) {
                 ReleaseSlot(g_pairSlot);
                 g_pairSlot = -1;
@@ -1217,7 +1224,7 @@ void OnPresent(IDirect3DDevice9* game) {
         }
     } else if (job.kind == Kind::Mono) {
         const int slot = ClaimSlot();
-        if (slot >= 0) g_slotMovie[slot] = 0.0f;
+        if (slot >= 0) g_slotMovie[slot] = 0.0f, g_slotShape[slot] = g_frameShape;
         if (!Enqueue(game, 0, slot, 0, true, true, job.req.frameId)) {
             ReleaseSlot(slot);
             ++g_dropped;
@@ -1335,6 +1342,7 @@ EyeTarget NextEye() {
 void SetWantStereo(bool want) { g_wantStereo = want; }
 void SetWantMovie(float crop) { g_wantMovie = crop; }
 void SetCinemaPlay(bool on) { g_cinemaPlay = on; }
+void SetFrameShape(float heightToWidth) { g_frameShape = heightToWidth; }
 
 void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,
                 float eyeTanY, float window, float away, bool level, float pitch) {

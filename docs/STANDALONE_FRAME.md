@@ -193,3 +193,4 @@ At 72 Hz and 2 per picture 2193 of 2700 were shown for exactly 2. So 60 is not h
 
 ### Cinema Mode (D-029)
 Build with patch 0029 and the BUG-038 fix installed on the headset 2027-01-01 about 16:00, `play.cinema` off. Checked on the PC only (3D from depth against drawn by the game: 186 places, 90% within 0.52 px). Its speed on the headset is not measured.
+- Worn once (16:19-16:24): looks good, but 4:3 in 3D. Fixed with `play.cinema_wide` (D-029), installed about 16:44. Pictures checked on the PC; a run on the headset to check the receiving end stayed on standby (not worn), so look for `lhobvr_screen_wide` in the next host log.

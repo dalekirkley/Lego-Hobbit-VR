@@ -78,6 +78,7 @@ using LensSlot = lens_table::Slot;
 lens_table::Table g_lens;
 std::atomic<bool> g_lensReuse{true};         // camera.lens_table_reuse (BUG-036)
 float g_headFov = 0.0f, g_headHw = 0.0f;  // the headset lens last put in
+bool g_headKeepsFov = false;               // only its shape was put in (play.cinema_wide)
 SRWLOCK g_lensLock = SRWLOCK_INIT;
 float g_gameFovMain = 0.0f, g_gameHwMain = 0.0f;  // the main record's own lens
 
@@ -90,7 +91,9 @@ void ApplyLens(float* rec, bool want, float fov, float hw, bool isMain) {
             const float cf = rec[kFovIdx], ch = rec[kHwIdx];
             const bool ours = s->ourFov != 0.0f && cf == s->ourFov && ch == s->ourHw;
             if (!ours) {  // the game (re)set it
-                s->gameFov = cf, s->gameHw = ch;
+                const bool oursHw = s->ourHw != 0.0f && ch == s->ourHw && s->gameHw > 0.0f && g_headKeepsFov;  // only the angle is new (a zoom)
+                s->gameFov = cf;
+                if (!oursHw) s->gameHw = ch;
                 // a record copied from the scene's holds the headset's lens (at the pause menu only its angle)
                 if (g_lensReuse.load() && cf == g_headFov)
                     s->gameFov = lens_table::GameValue(cf, g_headFov, g_gameFovMain), s->gameHw = lens_table::GameValue(ch, g_headHw, g_gameHwMain);
@@ -98,7 +101,11 @@ void ApplyLens(float* rec, bool want, float fov, float hw, bool isMain) {
             if (isMain) g_gameFovMain = s->gameFov, g_gameHwMain = s->gameHw;
             // only lenses like the scene's (a narrow or odd one is something else)
             const bool sceneLike = s->gameFov > 0.2f && s->gameFov < 2.0f && s->gameHw > 0.2f && s->gameHw < 2.0f;
+            // fov 0 (play.cinema_wide): only the shape, and only where it is the picture's
+            const bool keepFov = want && fov == 0.0f;
+            if (keepFov) fov = s->gameFov, want = std::fabs(s->gameHw - g_gameHwMain) < 0.02f;
             if (want && sceneLike) {
+                g_headKeepsFov = keepFov;
                 rec[kFovIdx] = fov, rec[kHwIdx] = hw;
                 s->ourFov = fov, s->ourHw = hw;
                 g_headFov = fov, g_headHw = hw;

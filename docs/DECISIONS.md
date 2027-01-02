@@ -186,4 +186,6 @@ Cost: a reprojection-type picture for one eye: faults beside near things, and on
 Date: 2027-01-01  Stage: after 10
 User asked: "can we offer a Vr mode to play the game in the style of the cinema view, with an option to switch 3D on it off".
 Chose: `play.cinema` (default off) and `play.cinema_3d` (default on), both in VR Options and live. 3D uses the existing 3D movie screen: two cameras side by side, the player at the depth of the screen; the HUD lies on the screen itself. It works with the second eye drawn by the game or made from depth. Flat draws one picture, as cutscenes do. Cutscenes keep their own 3D setting.
-Not seen in a headset yet.
+User, in the headset (3D): "Looks good other than the screen ratio is wrong when playing in the 3D cinema mode, it should be 16x9." The headset's game picture is 4:3 (vr.render_resolution = 4x3) and the screen took its shape.
+Then: `play.cinema_wide` (default on). The game's camera sees 16:9, squeezed into the 4:3 picture, and each picture carries the shape it is to be shown at (host patch 0030). No extra drawing; about 25% less fine across than up and down. The HUD is laid out for 4:3 and keeps its shape in the middle of the screen, in flat cinema mode too. Cost: prompts the game puts beside a thing in the world are off sideways, more towards the edges. Pause menu and cutscenes stay 4:3, as the game draws them.
+16:9 not seen in a headset yet.

@@ -251,7 +251,7 @@ Hud Classify() {
         for (int i = 0; i < g_hudVSCount && !hud; ++i) hud = g_hudVS[i] == g_curVS;  // Harry Potter's rule
     if (!hud) return Hud::NotHud;
     if (!g_flag) return Hud::NotHud;
-    const int eye = tabletop::FramePairInOne() ? 0 : tabletop::FrameEye();
+    const int eye = tabletop::FramePairInOne() || tabletop::FrameHudAside() ? 0 : tabletop::FrameEye();
     if (eye < 0 && !g_show && tabletop::CinemaPlay()) return Hud::Skip;  // VR Options > HUD Off
     if (eye < 0) return Hud::NotHud;  // flat screen: the HUD stays in the picture
     if (eye == 0) return Hud::Draw;
@@ -303,6 +303,34 @@ bool InMapCorner() {
     }
     vb->Release();
     return in;
+}
+// play.cinema_wide: the camera is wider than the HUD's layout, so the map came out too
+// narrow. A wider viewport would not fit in the panel: its corners are moved instead.
+bool DrawMapWider(const char* kind, UINT prims, HRESULT& hr) {
+    if (!g_mapOn || prims != kMapTriangles || (g_dpType != D3DPT_TRIANGLESTRIP && g_dpType != D3DPT_TRIANGLELIST) || kind[1] != 'P' || kind[2] != 0 || !InMapCorner()) return false;
+    float fov, game, used;
+    if (!camera_hook::GameLens(fov, game) || !camera_hook::UsedLens(fov, used) || used <= 0.0f) return false;
+    const float s = game / used;
+    if (!(s > 1.01f && s < 2.0f)) return false;
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    if (FAILED(g_dev->GetStreamSource(0, &vb, &off, &stride)) || !vb) return false;
+    static char s_v[kMapTriangles * 3 * 64];
+    const UINT n = g_dpType == D3DPT_TRIANGLELIST ? kMapTriangles * 3 : kMapTriangles + 2;
+    void* p = nullptr;
+    bool ok = false;
+    if (stride >= 8 && stride <= 64 && SUCCEEDED(vb->Lock(off + g_dpStart * stride, stride * n, &p, D3DLOCK_READONLY | D3DLOCK_NOOVERWRITE))) {
+        std::memcpy(s_v, p, stride * n);
+        vb->Unlock();
+        ok = true;
+        float left = 1.0f, x = 0.0f;
+        for (UINT v = 0; v < n; ++v) std::memcpy(&x, s_v + v * stride, 4), left = std::fmin(left, x);
+        for (UINT v = 0; v < n; ++v) std::memcpy(&x, s_v + v * stride, 4), x = left + (x - left) * s, std::memcpy(s_v + v * stride, &x, 4);
+        hr = g_dpup(g_dev, static_cast<D3DPRIMITIVETYPE>(g_dpType), prims, s_v, stride);
+        g_dev->SetStreamSource(0, vb, off, stride);  // the call above takes it off
+    }
+    vb->Release();
+    return ok;
 }
 constexpr float kMapLeft = 0.0214f;  // its left edge, part of the panel's width
 bool MapViewport(const char* kind, UINT prims, D3DVIEWPORT9& vp, D3DVIEWPORT9& old) {
@@ -579,6 +607,7 @@ HRESULT Route(const char* kind, UINT prims, F draw) {
             MatchAlphaToBlend();
             ++g_draws;
             if (g_dumpDraws) DumpDraw(kind, prims);
+            if (HRESULT hr = D3D_OK; DrawMapWider(kind, prims, hr)) return hr;
             if (D3DVIEWPORT9 vp{}, old{}; MapViewport(kind, prims, vp, old)) {
                 g_setVP(g_dev, &vp);
                 const HRESULT hr = draw();
@@ -899,8 +928,8 @@ void OnPresent() {
     g_share->panelWidth = static_cast<float>(cfg->GetFloat("hud.panel_width"));
     g_share->drop = static_cast<float>(cfg->GetFloat("hud.panel_drop"));
     const int eye = tabletop::FrameEye();  // the eye of the frame just finished
-    const bool pairInOne = tabletop::FramePairInOne();
-    g_share->screen = (tabletop::MovieActive() ? 1u : 0u) | (tabletop::CinemaPlay() ? 2u : 0u);
+    const bool pairInOne = tabletop::FramePairInOne() || tabletop::FrameHudAside();  // one picture is all there is
+    g_share->screen = (tabletop::MovieActive() || tabletop::FrameHudAside() ? 1u : 0u) | (tabletop::CinemaPlay() ? 2u : 0u);
     if (eye == 0 || pairInOne) {
         if (g_captured) g_dumpDraws = 0;
         if (g_captured) g_pending = true, g_pendingBuf = g_write;

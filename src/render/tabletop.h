@@ -15,6 +15,7 @@
 namespace lhobvr::tabletop {
 
 int FrameEye();
+bool FrameHudAside();  // flat cinema mode, squeezed 16:9 picture: its HUD goes on the panel
 bool FramePairInOne();  // vr.second_eye = from_depth: that eye's picture makes the whole pair
 bool CinemaPlay();   // play.cinema: playing (not a menu, map or cutscene) on the cinema screen
 bool MovieActive();  // cutscene.screen_3d: the game is drawing 3D movie frames for the flat screen
