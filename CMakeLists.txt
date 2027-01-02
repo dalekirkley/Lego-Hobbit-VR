@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(LegoHobbitVR VERSION 0.9.1 LANGUAGES C CXX)
+project(LegoHobbitVR VERSION 0.9.2 LANGUAGES C CXX)
 
 # The game is 32-bit: the proxy must be built for Win32 (x86).
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)

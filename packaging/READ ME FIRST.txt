@@ -68,6 +68,8 @@ VR OPTIONS (PAUSE MENU > VR OPTIONS)
 Left / right changes a value, A switches, B goes back.
 The standard value is in brackets.
 
+Cinema Mode  -  On / Off (Off)
+    On: play the whole game on a big 16:9 screen in front of you.
 Supersampling  -  0.5 to 2.5 (1.0)
     Picture sharpness. Higher is sharper and harder on the graphics card.
 View Box  -  1.00 to 5.00 (2.50)
@@ -76,15 +78,19 @@ View Box  -  1.00 to 5.00 (2.50)
 Free Camera  -  Off / On (Off)
     Off: you sit where the game's camera is. On: the world is a model on a
     table in front of you.
+3D And Cutscenes
+    Opens the page with the next four lines.
+Cinema Mode 3D  -  On / Off (On)
+    Real depth on the Cinema Mode screen, or a flat picture.
 Cutscenes  -  Flat / 3D Movie (Flat)
     How cutscenes and the intros play on the screen: flat, or with real
     depth.
 3D Strength  -  0.1 to 1.5 (1.0)
-    How strong the 3D Movie depth is. Lower it if your eyes tire.
+    How strong the depth on the screen is. Lower it if your eyes tire.
 Smooth Cutscenes  -  On / Off (On)
     Even movement in cutscenes and the intro.
 HUD And Controls
-    Opens the second page.
+    Opens the page with the last lines.
 HUD  -  On / Off (On)
     The floating panel with studs, counters and prompts.
 HUD Distance  -  0.6 to 4.0 (1.4)
