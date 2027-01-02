@@ -4,16 +4,17 @@ A work-in-progress mod that lets you play the 2014 PC release of *LEGO The Hobbi
 
 This mod is 100% vibecoded: I tell Claude Code what I want, playtest it in the headset and direct the final experience, and AI does the rest. It builds on my [LEGO Harry Potter: Years 1-4 VR](https://github.com/dalekirkley/Lego-Harry-Potter-Years1-4-VR) mod, and uses the [VR Mod Vibecoding Wizard](https://github.com/bigbossafman/VR-Mod-Vibecoding-Wizard) skill.
 
-There are two ways to see the game:
+There are three ways to see the game:
 
 - **Game camera view** (the default): you sit where the game's own camera is and see the world in 3D around you. The camera moves as it does on a flat screen; your head can look and lean around it.
 - **Free Camera**: the world is a LEGO model on a table in front of you, and you set its height, turn and size.
+- **Cinema Mode** (new, not in the 0.9.1 download yet): you play on a big 16:9 screen in front of you, in 3D or flat.
 
 You play with motion controllers that work as a gamepad. Cutscenes, menus, the map and scripted events play on a cinema screen in VR.
 
 > **Stop at the first sign of feeling warm, sweaty or dizzy.** Don't push through: take the headset off and wait an hour.
 
-## Status (December 2026)
+## Status (January 2027)
 
 Version 0.9.1 is an early version, still in its final headset check. **[Download it from the Releases page](https://github.com/dalekirkley/Lego-Hobbit-VR/releases).**
 
@@ -24,6 +25,11 @@ Version 0.9.1 is an early version, still in its final headset check. **[Download
 - The character dial holds still, and the aiming mark sits on its target.
 - Reflections in water stay put when you move your head.
 - No blue ring under the character you play.
+
+**New since 0.9.1** (in the source code here, not in the download yet)
+- Cinema Mode, with a switch for 3D. Tested in 3D on a Steam Frame.
+- The mod running on the Steam Frame itself, without a PC: see [below](#on-the-steam-frame-itself-experimental).
+- Fixed: hearts, portraits and minimap missing in VR when the game's picture is smaller than 1920x1080.
 
 **Built, final check still to do**
 - The installer and uninstaller.
@@ -38,6 +44,7 @@ Version 0.9.1 is an early version, still in its final headset check. **[Download
 **Known problems**
 - Movement can turn uneven after a long session. The mod usually corrects it by itself with a very short black blink.
 - Looking up or down with the stick does nothing in 3D: look with your head.
+- Cinema Mode on the Steam Frame itself: button prompts beside something near the edge of the screen can be a little off to the side, and the pause menu is 4:3.
 
 ## Requirements
 
@@ -55,6 +62,24 @@ Get it from the [Releases page](https://github.com/dalekirkley/Lego-Hobbit-VR/re
 
 `Uninstall.cmd` removes the mod and puts the game's own settings back. Saved games are not touched.
 
+## On the Steam Frame itself (experimental)
+
+The mod also runs on the Steam Frame without a PC, through Steam's Proton. It is playable but much slower than on a PC: in the last play sessions it drew mostly 30 to 36 pictures a second, and 60 only at times.
+
+There is no installer for this yet. It needs the current source code, the mod's files copied into the game folder on the headset by hand, and these lines in `lhobvr.ini`:
+
+```ini
+vr.render_resolution = 4x3
+vr.second_eye = from_depth
+vr.steamvr_fills_in = true
+vr.publish_when_ready = true
+vr.pair_reserve = true
+vr.max_fps = 60
+render.edge_aa = false
+```
+
+The second eye's picture is made from the first one, which saves a lot of work but leaves faint fringes beside things close to you. Measurements and details: [`docs/STANDALONE_FRAME.md`](docs/STANDALONE_FRAME.md).
+
 ## VR Options
 
 Open them from the pause menu > **VR Options**, or hold View (Back) for one second anywhere. Left / right changes a value, A switches, B goes back.
@@ -64,8 +89,8 @@ Open them from the pause menu > **VR Options**, or hold View (Back) for one seco
 | Supersampling | 0.5 to 2.5 (1.0) | Picture sharpness. Higher is harder on the graphics card |
 | View Box | 1.00 to 5.00 (2.50) | How much you see around the game camera's own picture before it fades to black |
 | Free Camera | Off / On (Off) | On: the world is a model on a table in front of you |
-| Cinema Mode | On / Off (Off) | Play the whole game on the cinema screen instead of as a model in front of you |
-| Cinema Mode 3D | On / Off (On) | Real depth on that screen, or a flat picture |
+| Cinema Mode (after 0.9.1) | On / Off (Off) | Play the whole game on a 16:9 cinema screen in front of you |
+| Cinema Mode 3D (after 0.9.1) | On / Off (On) | Real depth on that screen, or a flat picture |
 | Cutscenes | Flat / 3D Movie (Flat) | Cutscenes and intros flat, or with real depth |
 | 3D Strength | 0.1 to 1.5 (1.0) | How strong the 3D Movie depth is |
 | Smooth Cutscenes | On / Off (On) | Even movement in cutscenes and the intro |

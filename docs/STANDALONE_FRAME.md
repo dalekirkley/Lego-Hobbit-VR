@@ -1,7 +1,8 @@
 # The mod running on the Steam Frame itself (no PC)
 
 Asked 2026-12-31: "Can we create a Steam Frame native version of the mod and make it as efficient as possible to get the frame rate as fast as possible."
-Status: F0 passed. F1 started 2026-12-31: the unchanged mod (0.9.1 + b761b82) starts on the headset and its parts connect; not yet seen in the headset.
+Status 2027-01-01: playable on the headset; the user calls it "a lot better" and Cinema Mode's screen right. Mostly 30 to 36 pictures a second in play; 60 is not held. No installer for the headset yet (F4).
+Settings in use, apart from the player's own: `vr.render_resolution = 4x3`, `vr.second_eye = from_depth`, `vr.steamvr_fills_in = true`, `vr.publish_when_ready = true`, `vr.pair_reserve = true`, `vr.max_fps = 60`, `render.edge_aa = false`.
 
 ## What "native" can mean
 - The game stays a 32-bit Windows program; there is no source code to rebuild it for the headset's ARM chip. SteamOS runs it through Proton (Windows to Linux) and FEX (PC processor to ARM).
@@ -194,3 +195,4 @@ At 72 Hz and 2 per picture 2193 of 2700 were shown for exactly 2. So 60 is not h
 ### Cinema Mode (D-029)
 Build with patch 0029 and the BUG-038 fix installed on the headset 2027-01-01 about 16:00, `play.cinema` off. Checked on the PC only (3D from depth against drawn by the game: 186 places, 90% within 0.52 px). Its speed on the headset is not measured.
 - Worn once (16:19-16:24): looks good, but 4:3 in 3D. Fixed with `play.cinema_wide` (D-029), installed about 16:44. Pictures checked on the PC; a run on the headset to check the receiving end stayed on standby (not worn), so look for `lhobvr_screen_wide` in the next host log.
+- Worn again (17:38-17:43, build 56a9597): "Screen ratio is fixed"; the host log shows 0.5625 arriving. Windows of 300 at 120 Hz: 1 at 60, 3 at 40, 14 at 30 a second; at 72 Hz: 6 at 36, 1 at 24 (loading and menus included).
